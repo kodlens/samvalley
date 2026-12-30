@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SamValley</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@600&family=Alegreya+Sans:wght@500;700;800&display=swap">
+<link rel="stylesheet" href="/src/client/style.css">
+</head>
+<body>
+<div id="game"></div>
+<div id="haze"></div>
+<section id="hero">
+  <div id="level">1</div>
+  <div class="bars">
+    <div class="bar hp"><i id="hp"></i><span id="hpText"></span></div>
+    <div class="bar xp"><i id="xp"></i><span id="xpText"></span></div>
+  </div>
+</section>
+<section id="target" hidden><b id="tName"></b><div class="bar hp"><i id="tHp"></i></div><small id="tBlurb"></small></section>
+<div id="banner" aria-live="polite"></div>
+<section id="stats" hidden>
+  <h2>Hero</h2>
+  <p id="points"></p>
+  <div id="rows"></div>
+  <p id="totals"></p>
+  <button id="effects">Sword effects: Full</button>
+  <button id="restart">Start a new hero</button>
+  <div id="sure" hidden><p>This erases your level, gold and gear for good.</p><button id="erase">Erase and restart</button><button id="keep">Keep my hero</button></div>
+</section>
+<section id="bag" hidden>
+  <h2>Bag</h2><b id="gold"></b>
+  <div id="worn"></div>
+  <div id="tabs"><button id="tabGear">Gear</button><button id="tabGems">Gems</button></div>
+  <div id="cells"></div>
+  <div id="pouch" hidden></div>
+  <p id="space"></p>
+  <p id="bagHint"></p>
+  <div id="detail" hidden></div>
+</section>
+<section id="sounds" hidden>
+  <h2>Sound</h2>
+  <label><span>Music<b id="show-music"></b></span><input id="vol-music" type="range" min="0" max="100" step="5"></label>
+  <label><span>Effects<b id="show-effects"></b></span><input id="vol-effects" type="range" min="0" max="100" step="5"></label>
+  <button id="mute">Mute all sound</button>
+  <p>Press M to mute or unmute at any time</p>
+</section>
+<section id="shop" hidden>
+  <h2>Aling Rosa's Shop</h2><b id="shopGold"></b>
+  <div class="tabs"><button id="tab-buy">Buy</button><button id="tab-sell">Sell</button></div>
+  <div id="wares"></div>
+  <button id="closeShop">Leave the shop</button>
+</section>
+<div id="log" aria-live="polite"></div>
+<nav>
+  <button id="spin" title="Spin attack (Space or 1)"><b>Spin</b><kbd>Space</kbd><i id="spinCover"></i></button>
+  <button id="tonic" title="Drink a herb tonic (Q)"><b>Tonic</b><kbd>Q</kbd><i id="tonicCover"></i><span id="tonics" class="count"></span></button>
+  <button id="openBag" title="Bag (B)"><b>Bag</b><kbd>B</kbd></button>
+  <button id="openStats" title="Hero (C)"><b>Hero</b><kbd>C</kbd></button>
+  <button id="sound" title="Sound settings (M mutes)"><b>Sound</b><kbd>M</kbd></button>
+</nav>
+<div id="help"><h1>SamValley</h1><p>Legend of the Great Gem</p>
+<ul><li><b>Click</b> the ground to walk, or hold to keep walking</li><li><b>Click a monster</b> to attack it</li><li><b>Space</b> to spin and hit everything around you</li><li><b>Click an item</b> on the ground to pick it up, or press F</li><li>Return to <b>town</b> to heal and shop, or press Q to drink a tonic</li></ul>
+<button id="play">Enter the valley</button></div>
+<script type="module" src="/src/client/main.ts"></script>
+</body>
+</html>

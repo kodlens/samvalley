@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tea table tanks</title>
+<meta name="claude:search" content="A top-down arcade tank battle for one or two players on one keyboard. Wind-up tin tanks defend a teapot from clockwork raiders among sugar cube walls, biscuit tins, jam and parsley. Players pick an upgrade after each round, and a boss arrives every fifth round. A retro base-defence tank shooter with a toy tea party look.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Titan+One&family=Nunito:wght@700;800&display=swap">
+<style>
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{color-scheme:light;background:#7a3e28;color:#3a1a16;font:800 16px/1.4 Nunito,system-ui,sans-serif;display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden;user-select:none;-webkit-user-select:none}
+[hidden]{display:none!important}
+header{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center;padding:8px 16px;color:#fff1d8;background:#5b2a1d}
+header b{font:400 20px/1 "Titan One",Impact,sans-serif;margin-left:4px}
+#tools{margin-left:auto;display:flex;gap:8px}
+.pips{display:inline-flex;gap:3px;vertical-align:middle;margin-left:5px}
+.pips i{width:9px;height:16px;border-radius:3px;background:#ffc93c}
+.pips.two i{background:#7cc8ff}.pips.pot i{background:#ff8f8a}
+.pips i.off{background:#ffffff2e}
+#stage{position:relative;overflow:hidden;touch-action:none}
+canvas{display:block;width:100%;height:100%;cursor:crosshair}
+#panel{position:absolute;inset:0;display:grid;place-items:center;overflow:auto;padding:16px;background:#3a1a1699}
+#card{width:min(680px,100%);padding:22px;text-align:center;background:#fff1d8;border:4px solid #3a1a16;border-radius:20px}
+h1{margin:0;font:400 clamp(32px,6vw,50px)/1.05 "Titan One",Impact,sans-serif;color:#c8372d}
+#card p{margin:10px auto;max-width:56ch}
+#picks{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:14px}
+button{min-width:44px;min-height:44px;padding:8px 16px;font:inherit;color:#3a1a16;background:#ffc93c;border:3px solid #3a1a16;border-radius:12px;cursor:pointer}
+button:hover{background:#ffd966}
+button:focus-visible{outline:3px solid #1c7c7d;outline-offset:2px}
+header button{padding:2px 12px;background:#fff1d8}
+.up{flex:1 1 150px;padding:14px 12px;background:#fff}
+.up strong{display:block;font:400 19px/1.15 "Titan One",Impact,sans-serif;margin-bottom:5px}
+#keys{font-size:15px;display:grid;gap:3px;margin-top:14px}
+#touch{display:none;justify-content:space-between;align-items:center;padding:12px 22px 18px;touch-action:none}
+#stick{width:124px;height:124px;border-radius:50%;background:#5b2a1d;position:relative}
+#knob{position:absolute;left:37px;top:37px;width:50px;height:50px;border-radius:50%;background:#fff1d8}
+#touch div:last-child{display:flex;gap:12px;align-items:center}
+#fire{width:92px;height:92px;border-radius:50%}#dash{width:68px;height:68px;border-radius:50%;padding:0;background:#fff1d8}
+@media(pointer:coarse){#touch{display:flex}#keys,#duo{display:none}}
+</style>
+</head>
+<body>
+<header>
+  <span>Round<b id="hRound">1</b></span>
+  <span>Raiders<b id="hLeft">0</b></span>
+  <span>Score<b id="hScore">0</b></span>
+  <span>Tank<span class="pips" id="hP1"></span></span>
+  <span id="hTwo" hidden>Player 2<span class="pips two" id="hP2"></span></span>
+  <span>Teapot<span class="pips pot" id="hPot"></span></span>
+  <div id="tools"><button id="pause">Pause</button><button id="sound">Sound on</button></div>
+</header>
+<main id="stage">
+  <canvas id="view" aria-label="Tea table tanks battlefield"></canvas>
+  <div id="panel"><div id="card" aria-live="polite">
+    <h1 id="head">Tea table tanks</h1>
+    <p id="text"></p>
+    <div id="picks"></div>
+    <div id="keys">
+      <span>Player 1: WASD to drive, mouse to aim and fire, Shift to dash</span>
+      <span>No mouse? Hold Space to fire with automatic aim</span>
+      <span>Player 2: arrow keys to drive, Enter to fire, / to dash</span>
+      <span>P to pause, M for sound</span>
+    </div>
+  </div></div>
+</main>
+<div id="touch"><div id="stick" aria-label="Drive"><div id="knob"></div></div><div><button id="dash">Dash</button><button id="fire">Fire</button></div></div>
+<script>
+{
+/* ---------- Tuning: change these to change how the game feels ---------- */
+const TUNE = {
+  speed: 135, reload: .38, shell: 430, health: 5, pot: 14,
+  dash: 430, dashTime: .16, dashWait: 1.6,
+  raiders: 5, raidersPerRound: 2, atOnce: 3, dropChance: .2
+};
+const KIND = {
+  scout:   { hp: 1, speed: 92, reload: 2.1, shell: 230, r: 13, pts: 100, c: ['#e8553d', '#a82f28'] },
+  gunner:  { hp: 2, speed: 58, reload: 1.9, shell: 270, r: 14, pts: 200, c: ['#8d5bb5', '#5b3480'] },
+  mortar:  { hp: 2, speed: 46, reload: 3.0, shell: 0,   r: 14, pts: 300, c: ['#4f9b57', '#2c6638'] },
+  crusher: { hp: 5, speed: 40, reload: 1.8, shell: 240, r: 16, pts: 400, c: ['#6c7480', '#3f4651'] },
+  boss:    { hp: 24, speed: 20, reload: 2.3, shell: 210, r: 34, pts: 2500, c: ['#c98a2b', '#85521a'] }
+};
+const UPS = {
+  reload: ['Tighter spring', 'Fire 18% faster', 5],
+  twin:   ['Extra barrel', 'One more shell per shot', 2],
+  damage: ['Heavy shells', 'Shells hit harder', 3],
+  bounce: ['Rubber tips', 'Shells bounce once more', 2],
+  speed:  ['Oiled treads', 'Drive 12% faster', 4],
+  health: ['Thicker tin', 'One more health, fully repaired', 4],
+  opener: ['Tin opener', 'Shells break biscuit tins', 1],
+  dash:   ['Spare key', 'Dash recharges 30% sooner', 3],
+  pot:    ['Fresh glaze', 'Teapot repaired by 5', 99]
+};
+const T = 40, CW = 20, CH = 14, W = CW * T, H = CH * T, POT = { x: W / 2, y: H - T };
+const EMPTY = 0, SUGAR = 1, TIN = 2, JAM = 3, LEAF = 4, BASE = 5;
+const CLOTH = [['#1c7c7d', '#17696b'], ['#3565a8', '#2c5590'], ['#b5476b', '#9e3b5c'], ['#5a7d3a', '#4c6b30']];
+
+const $ = id => document.getElementById(id);
+const cv = $('view'), c = cv.getContext('2d');
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const rnd = (a, b) => a + Math.random() * (b - a), pick = a => a[Math.floor(Math.random() * a.length)];
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+let best = 0, muted = false;
+try { best = +localStorage.getItem('teatanks-best') || 0; muted = localStorage.getItem('teatanks-muted') === '1'; } catch {}
+const save = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+
+/* Everything about a game in progress lives in S as plain data. mode: menu | play | pick | over */
+let S = { mode: 'menu', paused: false, duo: false, round: 1, score: 0, t: 0, map: [], hp: [], players: [], foes: [], shells: [], lobs: [], drops: [], fx: [], queue: [], spawnT: 1, pot: TUNE.pot, ups: {}, picks: [], slow: 0, clear: 0, banner: 0, shake: 0, record: false };
+const up = k => S.ups[k] || 0;
+const maxHp = () => TUNE.health + up('health');
+
+/* ---------- Sound ---------- */
+let ac;
+function tone(from, to, len, type = 'square', vol = .05, wait = 0) {
+  if (muted) return;
+  try {
+    ac ??= new AudioContext(); if (ac.state === 'suspended') ac.resume();
+    const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + wait;
+    o.type = type; o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + len);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + len);
+    o.connect(g).connect(ac.destination); o.start(t); o.stop(t + len);
+  } catch {}
+}
+const boom = () => tone(170, 35, .3, 'sawtooth', .09);
+
+/* ---------- Map ---------- */
+const at = (x, y) => x < 0 || y < 0 || x >= W || y >= H ? TIN : S.map[Math.floor(y / T) * CW + Math.floor(x / T)];
+const solid = v => v === SUGAR || v === TIN || v === BASE;
+function setTile(x, y, v) { const i = y * CW + x; S.map[i] = v; S.hp[i] = v === SUGAR ? 2 : v === TIN ? 3 : 0; }
+function fort() {
+  for (const [x, y] of [[8, 13], [8, 12], [8, 11], [9, 11], [10, 11], [11, 11], [11, 12], [11, 13]]) {
+    const busy = [...S.players, ...S.foes].some(k => Math.abs(k.x - x * T - 20) < 36 && Math.abs(k.y - y * T - 20) < 36);
+    if (!busy) setTile(x, y, SUGAR);
+  }
+}
+/* Cheapest route from every square to the goals; sugar costs more because it must be shot out */
+function route(goals) {
+  const d = Array(CW * CH).fill(1e9), open = [];
+  for (const g of goals) { d[g] = 0; open.push(g); }
+  while (open.length) {
+    let b = 0; for (let k = 1; k < open.length; k++) if (d[open[k]] < d[open[b]]) b = k;
+    const i = open.splice(b, 1)[0], x = i % CW, y = Math.floor(i / CW);
+    for (const [ax, ay] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + ax, ny = y + ay; if (nx < 0 || ny < 0 || nx >= CW || ny >= CH) continue;
+      const j = ny * CW + nx, v = S.map[j]; if (v === TIN || v === BASE) continue;
+      const n = d[i] + (v === SUGAR ? 5 : v === JAM ? 2 : 1);
+      if (n < d[j]) { if (d[j] === 1e9) open.push(j); d[j] = n; }
+    }
+  }
+  return d;
+}
+const POTCELLS = [12 * CW + 9, 12 * CW + 10, 13 * CW + 9, 13 * CW + 10];
+const SHAPES = [[[0, 0], [1, 0], [2, 0]], [[0, 0], [0, 1], [0, 2]], [[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 0], [1, 1], [2, 1]], [[0, 0], [1, 0], [0, 1], [1, 1]], [[0, 0], [2, 0], [1, 1]]];
+function buildMap() {
+  for (let tries = 0; tries < 60; tries++) {
+    S.map = Array(CW * CH).fill(EMPTY); S.hp = Array(CW * CH).fill(0);
+    for (let k = 0; k < 13; k++) {
+      const v = pick([SUGAR, SUGAR, SUGAR, SUGAR, SUGAR, TIN, TIN, JAM, LEAF, LEAF]), ox = Math.floor(rnd(0, 9)), oy = Math.floor(rnd(2, 11));
+      for (const [a, b] of pick(SHAPES)) if (ox + a < 10 && oy + b < 12) { setTile(ox + a, oy + b, v); setTile(CW - 1 - ox - a, oy + b, v); }
+    }
+    for (let x = 7; x < 13; x++) for (let y = 10; y < CH; y++) setTile(x, y, EMPTY);
+    for (const i of POTCELLS) S.map[i] = BASE;
+    fort();
+    const d = route(POTCELLS);
+    if ([1, 10, 18, 13 * CW + 6, 13 * CW + 13].every(i => d[i] < 1e9)) return;
+  }
+  S.map.forEach((v, i) => { if (v === TIN) S.map[i] = EMPTY; });
+}
+let toPot = [], toYou = [], plan = 0;
+function clearLine(a, b) {
+  const n = Math.ceil(dist(a, b) / 9);
+  for (let i = 1; i < n; i++) { const v = at(a.x + (b.x - a.x) * i / n, a.y + (b.y - a.y) * i / n); if (v === SUGAR || v === TIN) return false; if (v === BASE) return b === POT; }
+  return true;
+}
+
+/* ---------- Rounds ---------- */
+function newGame(duo) {
+  S = { ...S, mode: 'play', paused: false, duo, round: 0, score: 0, ups: {}, pot: TUNE.pot, record: false, players: [] };
+  for (let i = 0; i < (duo ? 2 : 1); i++) S.players.push({ id: i, x: 0, y: 0, r: 14, a: -Math.PI / 2, aim: -Math.PI / 2, hp: TUNE.health, cool: 0, dashT: 0, dashCool: 0, safe: 0, rapid: 0 });
+  nextRound();
+}
+function nextRound() {
+  S.round++;
+  Object.assign(S, { mode: 'play', foes: [], shells: [], lobs: [], drops: [], fx: [], spawnT: 1.4, slow: 0, clear: 0, banner: 2 });
+  S.players.forEach((p, i) => { p.x = T * (i ? 13.5 : 6.5); p.y = H - T / 2; p.a = p.aim = -Math.PI / 2; p.hp = p.hp <= 0 ? Math.ceil(maxHp() / 2) : Math.min(maxHp(), p.hp + 1); p.safe = 2; p.dashT = 0; });
+  buildMap(); paintCloth();
+  const n = Math.min(26, TUNE.raiders + S.round * TUNE.raidersPerRound - 2 + (S.duo ? 3 : 0));
+  const bag = ['scout', 'scout', 'gunner'];
+  if (S.round > 1) bag.push('gunner', 'mortar');
+  if (S.round > 2) bag.push('crusher', 'gunner');
+  if (S.round > 5) bag.push('crusher', 'mortar');
+  S.queue = Array.from({ length: n }, () => pick(bag));
+  if (S.round % 5 === 0) S.queue.splice(2, Math.floor(n / 3), 'boss');
+  plan = 0; hold.clear(); mouse.down = false; ui();
+}
+function spawn() {
+  const kind = S.queue[0], k = KIND[kind], big = kind === 'boss';
+  const spots = (big ? [10] : [1.5, 10.5, 18.5]).map(x => ({ x: x * T, y: big ? 40 : 20 })).filter(s => ![...S.players, ...S.foes].some(o => o.hp > 0 && dist(o, s) < k.r + o.r + 8));
+  if (!spots.length) return;
+  S.queue.shift();
+  const hp = big ? k.hp + S.round * 2 : k.hp + Math.floor((S.round - 1) / 6), s = pick(spots);
+  S.foes.push({ ...s, kind, r: k.r, hp, max: hp, a: Math.PI / 2, aim: Math.PI / 2, cool: rnd(.8, 1.8), born: .8, hunts: Math.random() < .35, hit: 0, burst: 0 });
+}
+function endGame() {
+  S.mode = 'over'; if (S.score > best) { best = S.score; S.record = true; save('teatanks-best', best); }
+  tone(300, 50, .9, 'sawtooth', .09); ui();
+}
+
+/* ---------- Movement and shooting ---------- */
+const blocked = (x, y, r) => { for (const ax of [-r, 0, r]) for (const ay of [-r, 0, r]) if (solid(at(x + ax, y + ay))) return true; return false; };
+function move(o, dx, dy) {
+  const r = o.r - 1; let ok = true;
+  if (dx) { if (!blocked(o.x + dx, o.y, r)) o.x += dx; else ok = false; }
+  if (dy) { if (!blocked(o.x, o.y + dy, r)) o.y += dy; else ok = false; }
+  return ok;
+}
+const turn = (from, to, max) => { const d = Math.atan2(Math.sin(to - from), Math.cos(to - from)); return from + clamp(d, -max, max); };
+function shoot(o, team, speed, dmg, spread = [0]) {
+  for (const s of spread) {
+    const a = o.aim + s, x = o.x + Math.cos(a) * (o.r + 7), y = o.y + Math.sin(a) * (o.r + 7);
+    S.shells.push({ x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, team, dmg, bounce: team ? 0 : up('bounce'), life: 2.6 });
+  }
+}
+function puff(x, y, n, col, v = 120) {
+  for (let i = 0; i < n && S.fx.length < 260; i++) { const a = rnd(0, 7), s = rnd(.2, 1) * v; S.fx.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, t: 0, life: rnd(.25, .6), r: rnd(2, 6), col: pick(col) }); }
+}
+function hitTile(x, y, power, team) {
+  const tx = Math.floor(x / T), ty = Math.floor(y / T), i = ty * CW + tx, v = at(x, y);
+  if (v === BASE && team) return hurtPot(1);
+  if (x < 0 || y < 0 || x >= W || y >= H) return;
+  if (v === SUGAR || (v === TIN && !team && up('opener'))) {
+    S.hp[i] -= power; puff(x, y, 4, v === SUGAR ? ['#fff', '#ffe3ea'] : ['#e5b04b', '#fff1b8'], 80);
+    if (S.hp[i] <= 0) { S.map[i] = EMPTY; plan = 0; puff(tx * T + 20, ty * T + 20, 10, v === SUGAR ? ['#fff', '#f3dce2'] : ['#e5b04b', '#9a6a1f']); }
+  }
+}
+function hurtPot(n) {
+  if (S.mode !== 'play') return;
+  S.pot = Math.max(0, S.pot - n); S.shake = .25; puff(POT.x, POT.y, 8, ['#fff', '#ff8f8a']); tone(900, 300, .15, 'triangle', .1); hud();
+  if (S.pot <= 0) { puff(POT.x, POT.y, 50, ['#fff', '#ff8f8a', '#a8582c'], 260); endGame(); }
+}
+function hurtPlayer(p) {
+  if (p.safe > 0 || p.hp <= 0 || S.mode !== 'play') return;
+  p.hp--; p.safe = 1; S.shake = .2; puff(p.x, p.y, 10, ['#ffc93c', '#fff']); boom(); hud();
+  if (p.hp <= 0) { puff(p.x, p.y, 34, ['#ffc93c', '#ff8a3c', '#fff'], 220); if (S.players.every(q => q.hp <= 0)) endGame(); }
+}
+function hurtFoe(f, n) {
+  if (f.hp <= 0 || f.born > 0) return;
+  f.hp -= n; f.hit = .1; tone(520, 260, .06);
+  if (f.hp > 0) return;
+  S.score += KIND[f.kind].pts; boom(); puff(f.x, f.y, f.kind === 'boss' ? 70 : 18, [...KIND[f.kind].c, '#ffd27a', '#fff'], f.kind === 'boss' ? 300 : 170);
+  if (f.kind === 'boss') S.shake = .5;
+  if (f.kind === 'boss' || Math.random() < TUNE.dropChance) S.drops.push({ x: f.x, y: f.y, kind: pick(['biscuit', 'rapid', 'sugar', 'ice']), t: 12 });
+  hud();
+}
+function autoAim(p) {
+  let b = null, bd = 420;
+  for (const f of S.foes) { const d = dist(p, f); if (d < bd && f.born <= 0 && !(at(f.x, f.y) === LEAF && d > 90) && clearLine(p, f)) { b = f; bd = d; } }
+  return b ? Math.atan2(b.y - p.y, b.x - p.x) : p.a;
+}
+
+/* ---------- Input ---------- */
+const hold = new Set(), mouse = { x: W / 2, y: 0, down: false, on: false }, stick = { x: 0, y: 0, fire: false };
+let dashAsk = [false, false];
+function control(p) {
+  const k = (...n) => n.some(v => hold.has(v)), one = p.id === 0, solo = !S.duo;
+  let x, y, fire;
+  if (one) {
+    x = k('KeyD') - k('KeyA') + (solo ? k('ArrowRight') - k('ArrowLeft') : 0) + stick.x;
+    y = k('KeyS') - k('KeyW') + (solo ? k('ArrowDown') - k('ArrowUp') : 0) + stick.y;
+    fire = mouse.down || k('Space') || stick.fire;
+  } else { x = k('ArrowRight') - k('ArrowLeft'); y = k('ArrowDown') - k('ArrowUp'); fire = k('Enter', 'NumpadEnter'); }
+  const dash = dashAsk[p.id]; dashAsk[p.id] = false;
+  return { x, y, fire, dash, aim: one && mouse.on ? Math.atan2(mouse.y - p.y, mouse.x - p.x) : null };
+}
+let brain = control;      // tests can swap this for a bot
+
+/* ---------- One tick of the game ---------- */
+function drivePlayer(p, dt) {
+  for (const k of ['cool', 'dashT', 'dashCool', 'safe', 'rapid']) p[k] = Math.max(0, p[k] - dt);
+  if (p.hp <= 0) return;
+  const i = brain(p), m = Math.hypot(i.x, i.y);
+  if (m > .15) p.a = turn(p.a, Math.atan2(i.y, i.x), 12 * dt);
+  if (i.dash && !p.dashCool) { p.dashT = TUNE.dashTime; p.dashCool = TUNE.dashWait * .7 ** up('dash'); p.safe = Math.max(p.safe, .25); p.da = m > .15 ? Math.atan2(i.y, i.x) : p.a; tone(200, 700, .14, 'triangle', .08); }
+  if (p.dashT) { move(p, Math.cos(p.da) * TUNE.dash * dt, Math.sin(p.da) * TUNE.dash * dt); puff(p.x, p.y, 1, ['#ffffff99'], 20); }
+  else if (m > .15) {
+    const v = TUNE.speed * (1 + .12 * up('speed')) * (at(p.x, p.y) === JAM ? .55 : 1) * dt * Math.min(1, m), dx = i.x / m * v, dy = i.y / m * v;
+    if (!move(p, dx, dy)) {                      // slide around corners into the nearest lane
+      const cx = (Math.floor(p.x / T) + .5) * T - p.x, cy = (Math.floor(p.y / T) + .5) * T - p.y;
+      if (Math.abs(dx) < .1 && Math.abs(cx) > 1) move(p, clamp(cx, -v * .6, v * .6), 0);
+      if (Math.abs(dy) < .1 && Math.abs(cy) > 1) move(p, 0, clamp(cy, -v * .6, v * .6));
+    }
+  }
+  p.aim = i.aim ?? turn(p.aim, autoAim(p), 14 * dt);
+  if (i.fire && !p.cool) {
+    p.cool = TUNE.reload * .82 ** up('reload') * (p.rapid ? .5 : 1);
+    shoot(p, 0, TUNE.shell, 1 + up('damage') * .5, [[0], [-.07, .07], [-.14, 0, .14]][up('twin')]); tone(420, 160, .07);
+  }
+}
+function driveFoe(f, dt) {
+  const k = KIND[f.kind]; f.hit = Math.max(0, f.hit - dt);
+  if (f.born > 0) { f.born -= dt; return; }
+  if (S.slow) dt *= .35;
+  f.cool -= dt;
+  const alive = S.players.filter(p => p.hp > 0).sort((a, b) => dist(a, f) - dist(b, f)), you = alive[0];
+  const see = you && dist(you, f) < 270 && !(at(you.x, you.y) === LEAF && dist(you, f) > 90) && clearLine(f, you);
+  const near = dist(f, POT) < 260 && clearLine(f, POT);
+  let target = near && !(see && f.hunts) ? POT : see ? you : null;
+  if (f.kind === 'boss') {
+    target = you && dist(you, f) < 330 ? you : POT;
+    const go = Math.atan2(POT.y - f.y, POT.x - f.x); f.a = turn(f.a, go, dt);
+    if (dist(f, POT) > 150) { f.x += Math.cos(f.a) * k.speed * dt; f.y += Math.sin(f.a) * k.speed * dt; }
+    for (let x = Math.floor((f.x - 34) / T); x <= (f.x + 34) / T; x++) for (let y = Math.floor((f.y - 34) / T); y <= (f.y + 34) / T; y++) {
+      const v = at(x * T + 1, y * T + 1);
+      if (x >= 0 && y >= 0 && x < CW && y < CH && (v === SUGAR || v === TIN)) { S.map[y * CW + x] = EMPTY; plan = 0; puff(x * T + 20, y * T + 20, 8, ['#fff', '#e5b04b']); }
+    }
+  } else if (!(near && dist(f, POT) < 170)) {
+    const field = f.hunts && you ? toYou : toPot, cx = Math.floor(f.x / T), cy = Math.floor(f.y / T);
+    let bd = field[cy * CW + cx] ?? 1e9, bx = 0, by = 0;
+    for (const [ax, ay] of [[0, 1], [1, 0], [-1, 0], [0, -1]]) {
+      const nx = cx + ax, ny = cy + ay; if (nx < 0 || ny < 0 || nx >= CW || ny >= CH) continue;
+      const d = field[ny * CW + nx]; if (d < bd) { bd = d; bx = ax; by = ay; }
+    }
+    if (bx || by) {
+      const ox = (cx + .5) * T - f.x, oy = (cy + .5) * T - f.y, v = k.speed * (at(f.x, f.y) === JAM ? .6 : 1) * dt;
+      const side = bx ? oy : ox, fix = clamp(side, -v, v);
+      f.a = turn(f.a, Math.atan2(by, bx), 7 * dt);
+      if (Math.abs(side) > 9) move(f, bx ? 0 : fix, bx ? fix : 0);
+      else move(f, bx ? bx * v : fix * .4, by ? by * v : fix * .4);
+      const wall = { x: (cx + bx + .5) * T, y: (cy + by + .5) * T };
+      if (!target && at(wall.x, wall.y) === SUGAR) target = wall;
+    }
+  }
+  if (f.kind === 'mortar') target = you && dist(you, f) < 330 ? you : dist(f, POT) < 330 ? POT : target;
+  f.aim = turn(f.aim, target ? Math.atan2(target.y - f.y, target.x - f.x) : f.a, 5 * dt);
+  if (!target || f.cool > 0) return;
+  const off = Math.atan2(target.y - f.y, target.x - f.x) - f.aim;
+  if (Math.abs(Math.sin(off)) > .12 || Math.cos(off) < 0) return;
+  f.cool = k.reload * rnd(.85, 1.25);
+  if (f.kind === 'mortar') { S.lobs.push({ x0: f.x, y0: f.y, x: target.x + rnd(-14, 14), y: target.y + rnd(-14, 14), t: 0, life: 1.25 }); tone(140, 380, .2, 'triangle', .06); }
+  else if (f.kind === 'boss') { f.burst++; shoot(f, 1, k.shell, 1, f.burst % 3 ? [-.22, 0, .22] : Array.from({ length: 12 }, (_, i) => i * Math.PI / 6)); tone(200, 70, .2, 'square', .06); }
+  else { shoot(f, 1, k.shell, 1); tone(260, 120, .06, 'square', .025); }
+}
+function step(dt) {
+  if (S.paused || S.mode === 'menu' || S.mode === 'pick') return;
+  S.t += dt; S.shake = Math.max(0, S.shake - dt); S.banner = Math.max(0, S.banner - dt); S.slow = Math.max(0, S.slow - dt);
+  for (const p of S.fx) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= .94; p.vy *= .94; }
+  S.fx = S.fx.filter(p => p.t < p.life);
+  if (S.mode === 'over') return;
+
+  if ((plan -= dt) <= 0) {
+    plan = .4; toPot = route(POTCELLS);
+    toYou = route(S.players.filter(p => p.hp > 0).map(p => Math.floor(p.y / T) * CW + Math.floor(p.x / T)));
+  }
+  S.spawnT -= dt;
+  if (S.queue.length && S.spawnT <= 0 && S.foes.length < Math.min(9, TUNE.atOnce + Math.floor(S.round * .6) + (S.duo ? 1 : 0))) { spawn(); S.spawnT = Math.max(.7, 1.8 - S.round * .1); }
+  for (const p of S.players) drivePlayer(p, dt);
+  for (const f of S.foes) driveFoe(f, dt);
+
+  const tanks = [...S.players.filter(p => p.hp > 0), ...S.foes];
+  for (let i = 0; i < tanks.length; i++) for (let j = i + 1; j < tanks.length; j++) {
+    const a = tanks[i], b = tanks[j], d = dist(a, b) || 1, o = a.r + b.r - d; if (o <= 0) continue;
+    const x = (b.x - a.x) / d * o / 2, y = (b.y - a.y) / d * o / 2;
+    if (a.kind !== 'boss') move(a, -x, -y); if (b.kind !== 'boss') move(b, x, y);
+    if (b.kind === 'boss' && a.id !== undefined) hurtPlayer(a);
+  }
+
+  for (const s of S.shells) {
+    s.life -= dt;
+    const nx = s.x + s.vx * dt, ny = s.y + s.vy * dt;
+    if (solid(at(nx, ny))) {
+      const v = at(nx, ny), breaks = v === SUGAR || (v === TIN && up('opener') && !s.team && nx > 0 && ny > 0 && nx < W && ny < H);
+      hitTile(nx, ny, s.dmg, s.team);
+      if (s.bounce > 0 && !breaks) { s.bounce--; const sx = solid(at(nx, s.y)), sy = solid(at(s.x, ny)); if (sx || !sy) s.vx *= -1; if (sy || !sx) s.vy *= -1; }
+      else { s.life = 0; puff(s.x, s.y, 2, ['#fff1b8'], 50); }
+      continue;
+    }
+    s.x = nx; s.y = ny;
+    if (s.team) { for (const p of S.players) if (p.hp > 0 && s.life > 0 && dist(p, s) < p.r + 3) { s.life = 0; hurtPlayer(p); } }
+    else for (const f of S.foes) if (s.life > 0 && f.born <= 0 && f.hp > 0 && dist(f, s) < f.r + 4) { s.life = 0; hurtFoe(f, s.dmg); }
+  }
+  for (const a of S.shells) if (!a.team && a.life > 0) for (const b of S.shells) if (b.team && b.life > 0 && dist(a, b) < 9) { a.life = b.life = 0; puff(a.x, a.y, 5, ['#fff', '#ffd27a'], 90); }
+  S.shells = S.shells.filter(s => s.life > 0);
+
+  for (const l of S.lobs) if ((l.t += dt) >= l.life) {
+    boom(); puff(l.x, l.y, 16, ['#ff8a3c', '#ffd27a', '#6b4a3a'], 150);
+    for (const p of S.players) if (dist(p, l) < 38) hurtPlayer(p);
+    if (dist(POT, l) < 50) hurtPot(1);
+    for (const [a, b] of [[0, 0], [20, 0], [-20, 0], [0, 20], [0, -20]]) if (at(l.x + a, l.y + b) === SUGAR) hitTile(l.x + a, l.y + b, 1, 1);
+  }
+  S.lobs = S.lobs.filter(l => l.t < l.life);
+
+  for (const d of S.drops) {
+    d.t -= dt;
+    for (const p of S.players) if (p.hp > 0 && d.t > 0 && dist(p, d) < 30) {
+      d.t = 0; S.score += 50; tone(520, 780, .1, 'triangle', .1); tone(780, 1170, .14, 'triangle', .1, .09);
+      if (d.kind === 'biscuit') p.hp = Math.min(maxHp(), p.hp + 2);
+      if (d.kind === 'rapid') p.rapid = 8;
+      if (d.kind === 'sugar') { fort(); plan = 0; }
+      if (d.kind === 'ice') S.slow = 6;
+      hud();
+    }
+  }
+  S.drops = S.drops.filter(d => d.t > 0);
+  const n = S.foes.length; S.foes = S.foes.filter(f => f.hp > 0); if (S.foes.length !== n) hud();
+
+  if (S.mode === 'play' && !S.queue.length && !S.foes.length && (S.clear += dt) > 1.3) {
+    S.score += 500; S.pot = Math.min(TUNE.pot, S.pot + 1);
+    const can = Object.keys(UPS).filter(k => up(k) < UPS[k][2] && !(k === 'pot' && S.pot > TUNE.pot - 3));
+    S.picks = []; while (S.picks.length < 3 && can.length) S.picks.push(can.splice(Math.floor(Math.random() * can.length), 1)[0]);
+    S.mode = 'pick'; tone(520, 1040, .3, 'triangle', .1); ui();
+  }
+}
+function choose(k) {
+  if (S.mode !== 'pick' || !S.picks.includes(k)) return;
+  S.ups[k] = up(k) + 1;
+  if (k === 'health') for (const p of S.players) if (p.hp > 0) p.hp = maxHp();
+  if (k === 'pot') S.pot = Math.min(TUNE.pot, S.pot + 5);
+  nextRound();
+}
+
+/* ---------- Drawing ---------- */
+const cloth = document.createElement('canvas'); let scale = 1, ox = 0, oy = 0;
+const box = (col, x, y, w, h, r = 0) => { c.fillStyle = col; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
+const dot = (col, x, y, r, r2 = r) => { c.fillStyle = col; c.beginPath(); c.ellipse(x, y, r, r2, 0, 0, 7); c.fill(); };
+function paintCloth() {
+  cloth.width = W * 2; cloth.height = H * 2; const g = cloth.getContext('2d'), [a, b] = CLOTH[Math.max(0, S.round - 1) % CLOTH.length];
+  g.scale(2, 2); g.fillStyle = a; g.fillRect(0, 0, W, H);
+  g.fillStyle = b; for (let x = 0; x < CW; x += 2) g.fillRect(x * T, 0, T, H);
+  g.globalAlpha = .55; for (let y = 0; y < CH; y += 2) g.fillRect(0, y * T, W, T); g.globalAlpha = 1;
+  g.strokeStyle = '#ffffff38'; g.lineWidth = 3; g.setLineDash([9, 8]); g.strokeRect(6, 6, W - 12, H - 12);
+}
+function tile(v, x, y, i) {
+  const n = (x * 7 + y * 13) % 5;
+  if (v === JAM) {
+    const same = (a, b) => x + a >= 0 && x + a < CW && y + b >= 0 && y + b < CH && S.map[i + a + b * CW] === JAM, r = (p, q) => same(...p) || same(...q) ? 0 : 15;
+    const u = [0, -1], d = [0, 1], l = [-1, 0], e = [1, 0];
+    c.fillStyle = '#c21f43'; c.beginPath(); c.roundRect(x * T, y * T, T + .5, T + .5, [r(u, l), r(u, e), r(d, e), r(d, l)]); c.fill();
+    dot('#e8486a', x * T + 13 + n * 2, y * T + 12, 6, 3); dot('#8f1430', x * T + 27, y * T + 27 - n, 2.5);
+  }
+  if (v === SUGAR) {
+    const X = x * T, Y = y * T;
+    box('#00000026', X + 3, Y + 5, 37, 36, 5); box('#d9c3cf', X + 1, Y + 1, 38, 38, 5); box('#fff8f4', X + 1, Y + 1, 38, 31, 5);
+    c.fillStyle = '#ecdbe2'; for (let k = 0; k < 5; k++) c.fillRect(X + 7 + (k * 13 + n * 5) % 27, Y + 6 + (k * 7 + n * 3) % 21, 3, 3);
+    if (S.hp[i] < 2) { c.strokeStyle = '#a98a99'; c.lineWidth = 2; c.beginPath(); c.moveTo(X + 8, Y + 2); c.lineTo(X + 17, Y + 14); c.lineTo(X + 13, Y + 22); c.lineTo(X + 26, Y + 37); c.moveTo(X + 17, Y + 14); c.lineTo(X + 32, Y + 10); c.stroke(); }
+  }
+  if (v === TIN) {
+    const X = x * T + 20, Y = y * T + 20;
+    dot('#00000030', X + 2, Y + 4, 19); dot('#8a5a1c', X, Y + 1, 19); dot('#e5b04b', X, Y - 1, 18); dot('#c98f2f', X, Y - 1, 13.5); dot('#f2cb74', X, Y - 1.5, 12);
+    c.fillStyle = '#b5472f'; c.beginPath(); for (let k = 0; k < 16; k++) { const r = k % 2 ? 4 : 8.5, a = k * Math.PI / 8; c.lineTo(X + Math.cos(a) * r, Y - 1.5 + Math.sin(a) * r); } c.fill();
+  }
+}
+function tank(o, main, dark, me) {
+  const r = o.r, s = r / 14, boss = o.kind === 'boss';
+  c.save(); c.translate(o.x, o.y);
+  if (o.born > 0) { const g = 1 - o.born / .8; c.scale(g, g); }
+  c.scale(s, s);
+  dot('#00000033', 2, 4, 17, 16);
+  c.save(); c.rotate(o.a);
+  for (const y of [-15, 8]) {                                         // treads
+    box('#33201f', -16, y, 32, 7, 3); c.fillStyle = '#7d625b';
+    const off = ((o.x + o.y) * .5 % 6 + 6) % 6; for (let x = -15 + off; x < 14; x += 6) c.fillRect(x, y + 1, 2, 5);
+  }
+  box(dark, -14, -10, 28, 20, me ? 8 : 3); box(main, -14, -10, 28, 16, me ? 8 : 3);
+  if (o.kind === 'crusher' || boss) { c.fillStyle = '#e9e2d2'; for (const y of [-9, -2, 5]) { c.beginPath(); c.moveTo(13, y); c.lineTo(20, y + 2.5); c.lineTo(13, y + 5); c.fill(); } }
+  c.save(); c.translate(-17, 0); const w = Math.cos(S.t * (me ? 5 : 3)); c.fillStyle = '#e9d9a8'; c.fillRect(-2, -1.5, 6, 3); c.strokeStyle = '#e9d9a8'; c.lineWidth = 2.5; c.beginPath(); c.ellipse(-4, -5 * w, 2.5, Math.abs(4 * w) + .5, 0, 0, 7); c.stroke(); c.beginPath(); c.ellipse(-4, 5 * w, 2.5, Math.abs(4 * w) + .5, 0, 0, 7); c.stroke(); c.restore();
+  c.restore();
+  c.save(); c.rotate(o.aim);                                          // turret
+  const n = me ? up('twin') + 1 : boss ? 3 : 1;
+  for (let k = 0; k < n; k++) { c.save(); c.rotate((k - (n - 1) / 2) * .28); if (o.kind === 'mortar') box('#33201f', 2, -6, 13, 12, 3); else { box('#33201f', 4, -3.5, 18, 7, 2); box(main, 5, -2, 14, 3, 1); } c.restore(); }
+  dot(dark, 0, 1, 9.5); dot(main, 0, 0, 8.5);
+  if (me) { dot('#fff', 3, -3.6, 2.8); dot('#fff', 3, 3.6, 2.8); dot('#33201f', 4, -3.6, 1.4); dot('#33201f', 4, 3.6, 1.4); }
+  else { box('#fff1b8', 2, -5, 3, 10, 1.5); }
+  c.restore();
+  if (o.hit > 0) dot('#ffffffaa', 0, 0, 16);
+  c.restore();
+  if (o.max > 2 && o.hp < o.max && !boss) { box('#33201f', o.x - 15, o.y - r - 11, 30, 5, 2); box('#ff8f8a', o.x - 14, o.y - r - 10, 28 * o.hp / o.max, 3, 1); }
+}
+function teapot() {
+  const { x, y } = POT, crack = S.pot <= 4;
+  dot('#00000033', x + 3, y + 8, 38, 32);
+  c.lineCap = 'round'; c.strokeStyle = '#e4d3c4'; c.lineWidth = 8; c.beginPath(); c.arc(x + 27, y + 2, 11, -1.4, 1.4); c.stroke();
+  c.strokeStyle = '#fff8ee'; c.lineWidth = 11; c.beginPath(); c.moveTo(x - 22, y + 8); c.quadraticCurveTo(x - 32, y + 4, x - 33, y - 14); c.stroke();
+  dot('#dcc6b8', x, y + 6, 29, 27); dot('#fff8ee', x, y + 3, 28, 26); dot('#c8372d', x, y - 18, 16, 6); dot('#fff8ee', x, y - 20, 14, 5); dot('#c8372d', x, y - 26, 5);
+  for (const [a, b] of [[-10, 6], [9, 10], [2, -4]]) { for (let k = 0; k < 5; k++) dot('#e8687a', x + a + Math.cos(k * 1.257) * 4, y + b + Math.sin(k * 1.257) * 4, 2.8); dot('#ffc93c', x + a, y + b, 2); }
+  if (crack) { c.strokeStyle = '#6b4a3a'; c.lineWidth = 2; c.beginPath(); c.moveTo(x - 14, y - 12); c.lineTo(x - 6, y - 2); c.lineTo(x - 12, y + 8); c.lineTo(x - 2, y + 22); c.stroke(); }
+  c.lineCap = 'butt';
+}
+function drop(d) {
+  if (d.t < 3 && !calm.matches && Math.floor(d.t * 5) % 2) return;
+  const y = d.y + (calm.matches ? 0 : Math.sin(S.t * 5) * 2); dot('#00000033', d.x + 1, d.y + 6, 15, 13); dot('#fff', d.x, y, 15); dot('#33201f', d.x, y, 13);
+  if (d.kind === 'biscuit') { dot('#e0a458', d.x, y, 9); for (const [a, b] of [[-3, -3], [4, -1], [-1, 4]]) dot('#6b3a1e', d.x + a, y + b, 2); }
+  if (d.kind === 'rapid') { c.fillStyle = '#ffc93c'; c.beginPath(); for (const [a, b] of [[2, -10], [-6, 2], [-1, 2], [-3, 10], [6, -2], [1, -2]]) c.lineTo(d.x + a, y + b); c.fill(); }
+  if (d.kind === 'sugar') { box('#fff8f4', d.x - 7, y - 7, 14, 14, 2); box('#d9c3cf', d.x - 7, y + 3, 14, 4, 2); }
+  if (d.kind === 'ice') { c.strokeStyle = '#a8e2ff'; c.lineWidth = 3; for (let k = 0; k < 3; k++) { const a = k * Math.PI / 3; c.beginPath(); c.moveTo(d.x - Math.cos(a) * 9, y - Math.sin(a) * 9); c.lineTo(d.x + Math.cos(a) * 9, y + Math.sin(a) * 9); c.stroke(); } }
+}
+function draw() {
+  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height);
+  const j = calm.matches ? 0 : S.shake * 14;
+  c.setTransform(scale, 0, 0, scale, ox + rnd(-j, j) * scale, oy + rnd(-j, j) * scale);
+  box('#4d2117', -7, -5, W + 14, H + 14, 10); box('#fff1d8', -5, -5, W + 10, H + 10, 8);
+  c.save(); c.beginPath(); c.rect(0, 0, W, H); c.clip();
+  c.drawImage(cloth, 0, 0, W, H);
+  S.map.forEach((v, i) => { if (v === JAM) tile(v, i % CW, Math.floor(i / CW), i); });
+  S.map.forEach((v, i) => { if (v === SUGAR || v === TIN) tile(v, i % CW, Math.floor(i / CW), i); });
+  if (S.pot > 0) teapot();
+  S.drops.forEach(drop);
+  for (const f of S.foes) tank(f, ...(S.slow ? ['#a8d8ee', '#6ea6c4'] : KIND[f.kind].c));
+  for (const p of S.players) if (p.hp > 0) {
+    if (p.safe > 0) { c.strokeStyle = '#ffffffaa'; c.lineWidth = 2.5; c.beginPath(); c.arc(p.x, p.y, 21, 0, 7); c.stroke(); }
+    tank(p, ...(p.id ? ['#7cc8ff', '#3f86c4'] : ['#ffc93c', '#d18f1a']), true);
+  }
+  for (const s of S.shells) { dot('#33201f', s.x, s.y, 5); dot(s.team ? '#ff6a4d' : '#fff1b8', s.x, s.y, 3.4); }
+  S.map.forEach((v, i) => {                                         // parsley hides whoever is under it
+    if (v !== LEAF) return; const x = i % CW * T + 20, y = Math.floor(i / CW) * T + 20, inside = S.players.some(p => p.hp > 0 && Math.abs(p.x - x) < 34 && Math.abs(p.y - y) < 34);
+    c.globalAlpha = inside ? .55 : 1;
+    for (let k = 0; k < 6; k++) { const a = k * 1.05 + i; dot('#2f7a35', x + Math.cos(a) * 12, y + Math.sin(a) * 12, 10); }
+    for (let k = 0; k < 5; k++) { const a = k * 1.26 + i * 2; dot(k % 2 ? '#4fa84b' : '#6cc25a', x + Math.cos(a) * 9 - 1, y + Math.sin(a) * 9 - 2, 6.5); }
+    c.globalAlpha = 1;
+  });
+  for (const l of S.lobs) {
+    const q = l.t / l.life, x = l.x0 + (l.x - l.x0) * q, y = l.y0 + (l.y - l.y0) * q;
+    c.strokeStyle = '#ff5a36'; c.lineWidth = 3; c.beginPath(); c.arc(l.x, l.y, 36, 0, 7); c.stroke(); dot('#ff5a3640', l.x, l.y, 36 * q);
+    dot('#00000033', x, y, 6); dot('#33201f', x, y - Math.sin(q * Math.PI) * 90, 8 + Math.sin(q * Math.PI) * 4);
+  }
+  for (const p of S.fx) { c.globalAlpha = 1 - p.t / p.life; dot(p.col, p.x, p.y, p.r); } c.globalAlpha = 1;
+  const boss = S.foes.find(f => f.kind === 'boss');
+  if (boss) { box('#33201f', W / 2 - 150, 12, 300, 16, 6); box('#ff8a3c', W / 2 - 147, 15, 294 * boss.hp / boss.max, 10, 4); }
+  if (S.banner > 0 && S.mode === 'play') {
+    c.globalAlpha = Math.min(1, S.banner * 2); c.textAlign = 'center'; c.lineJoin = 'round'; c.font = '400 58px "Titan One",Impact,sans-serif'; c.lineWidth = 12; c.strokeStyle = '#3a1a16'; c.fillStyle = '#fff1d8';
+    const m = S.round % 5 ? `Round ${S.round}` : 'Boss round'; c.strokeText(m, W / 2, 250); c.fillText(m, W / 2, 250); c.globalAlpha = 1;
+  }
+  c.restore();
+}
+
+/* ---------- Interface ---------- */
+const pips = (el, n, max) => { el.innerHTML = Array.from({ length: max }, (_, i) => `<i class="${i < n ? '' : 'off'}"></i>`).join(''); el.setAttribute('aria-label', `${n} of ${max}`); el.setAttribute('role', 'img'); };
+function hud() {
+  $('hRound').textContent = Math.max(1, S.round); $('hLeft').textContent = S.queue.length + S.foes.filter(f => f.hp > 0).length; $('hScore').textContent = S.score;
+  pips($('hP1'), Math.max(0, S.players[0]?.hp ?? maxHp()), maxHp()); $('hTwo').hidden = !S.duo || S.mode === 'menu';
+  if (S.duo && S.players[1]) pips($('hP2'), Math.max(0, S.players[1].hp), maxHp());
+  pips($('hPot'), S.pot, TUNE.pot);
+}
+function button(label, act, id, more) {
+  const b = document.createElement('button');
+  if (more) { b.className = 'up'; const s = document.createElement('strong'); s.textContent = label; b.append(s, more); } else b.textContent = label;
+  if (id) b.id = id; b.addEventListener('click', act); $('picks').append(b);
+}
+function ui() {
+  hud(); $('panel').hidden = S.mode === 'play' && !S.paused; $('picks').replaceChildren();
+  $('keys').hidden = S.mode === 'pick' || S.mode === 'over';
+  $('pause').textContent = S.paused ? 'Resume' : 'Pause'; $('pause').hidden = S.mode !== 'play'; $('sound').textContent = muted ? 'Sound off' : 'Sound on';
+  if (S.paused) { $('head').textContent = 'Paused'; $('text').textContent = `Round ${S.round}`; button('Resume', () => pause(false)); button('Quit to menu', () => { S.mode = 'menu'; S.paused = false; ui(); }); }
+  else if (S.mode === 'menu') { $('head').textContent = 'Tea table tanks'; $('text').textContent = 'Clockwork raiders are after the teapot. Hold the table, and pick an upgrade after every round.' + (best ? ` Best score ${best}.` : ''); button('Play solo', () => newGame(false), 'solo'); button('Two players', () => newGame(true), 'duo'); }
+  else if (S.mode === 'pick') { $('head').textContent = `Round ${S.round} cleared`; $('text').textContent = S.duo ? 'Pick an upgrade for both tanks.' : 'Pick an upgrade.'; for (const k of S.picks) button(UPS[k][0], () => choose(k), 'up-' + k, UPS[k][1]); }
+  else if (S.mode === 'over') { $('head').textContent = S.pot <= 0 ? 'The teapot broke' : 'Out of tanks'; $('text').textContent = `You reached round ${S.round} with ${S.score} points. ${S.record ? 'That is a new best!' : `Best score ${best}.`}`; button('Play again', () => newGame(S.duo)); button('Menu', () => { S.mode = 'menu'; ui(); }); }
+}
+function pause(on) { if (S.mode === 'play' && S.paused !== on) { S.paused = on; hold.clear(); mouse.down = stick.fire = false; ui(); } }
+function mute() { muted = !muted; save('teatanks-muted', muted ? '1' : '0'); $('sound').textContent = muted ? 'Sound off' : 'Sound on'; }
+$('pause').addEventListener('click', e => { e.currentTarget.blur(); pause(!S.paused); });
+$('sound').addEventListener('click', e => { e.currentTarget.blur(); mute(); });
+
+const GAMEKEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Enter', 'NumpadEnter', 'Slash', 'ShiftLeft', 'ShiftRight'];
+addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if ((e.code === 'KeyP' || e.code === 'Escape') && !e.repeat) return pause(!S.paused);
+  if (e.code === 'KeyM' && !e.repeat) return mute();
+  if (S.mode !== 'play' || S.paused || !GAMEKEYS.includes(e.code)) return;
+  e.preventDefault(); hold.add(e.code);
+  if (e.code === 'Space') mouse.on = false;
+  if (!e.repeat && e.code.startsWith('Shift')) dashAsk[0] = true;
+  if (!e.repeat && e.code === 'Slash') dashAsk[1] = true;
+});
+addEventListener('keyup', e => hold.delete(e.code));
+const point = e => { const b = cv.getBoundingClientRect(), d = cv.width / b.width; mouse.x = ((e.clientX - b.left) * d - ox) / scale; mouse.y = ((e.clientY - b.top) * d - oy) / scale; mouse.on = true; };
+cv.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') point(e); });
+cv.addEventListener('pointerdown', e => { window.focus(); if (e.pointerType === 'mouse') { point(e); if (e.button === 0) mouse.down = true; if (e.button === 2) dashAsk[0] = true; } });
+addEventListener('pointerup', e => { if (e.pointerType === 'mouse') mouse.down = false; });
+cv.addEventListener('contextmenu', e => e.preventDefault());
+const drag = e => { const b = $('stick').getBoundingClientRect(); let x = (e.clientX - b.left) / b.width * 2 - 1, y = (e.clientY - b.top) / b.height * 2 - 1; const m = Math.max(1, Math.hypot(x, y)); stick.x = x / m; stick.y = y / m; $('knob').style.transform = `translate(${stick.x * 36}px,${stick.y * 36}px)`; };
+$('stick').addEventListener('pointerdown', e => { e.currentTarget.setPointerCapture(e.pointerId); mouse.on = false; drag(e); });
+$('stick').addEventListener('pointermove', e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) drag(e); });
+for (const n of ['pointerup', 'pointercancel']) { $('stick').addEventListener(n, () => { stick.x = stick.y = 0; $('knob').style.transform = ''; }); $('fire').addEventListener(n, () => { stick.fire = false; }); }
+$('fire').addEventListener('pointerdown', e => { e.currentTarget.setPointerCapture(e.pointerId); mouse.on = false; stick.fire = true; });
+$('dash').addEventListener('pointerdown', () => { dashAsk[0] = true; });
+addEventListener('blur', () => pause(true));
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); });
+
+function resize() {
+  const b = $('stage').getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2); if (!b.width || !b.height) return;
+  cv.width = Math.round(b.width * d); cv.height = Math.round(b.height * d);
+  scale = Math.min(cv.width / (W + 28), cv.height / (H + 28)); ox = (cv.width - W * scale) / 2; oy = (cv.height - H * scale) / 2; draw();
+}
+const ro = new ResizeObserver(resize);
+let last = 0, bank = 0; const STEP = 1 / 60;
+function frame(now) {
+  bank += Math.min(.1, (now - last) / 1000 || 0); last = now;
+  while (bank >= STEP) { step(STEP); bank -= STEP; }
+  draw(); requestAnimationFrame(frame);
+}
+function start(old) {
+  if (old?.mode && old.mode !== 'menu') { S = { ...S, ...old }; if (S.mode === 'play') S.paused = true; }
+  else { buildMap(); S.foes = [['scout', 5, 5], ['crusher', 15, 6]].map(([kind, x, y]) => ({ kind, x: x * T, y: y * T, r: KIND[kind].r, hp: 1, max: 1, a: 1.6, aim: 1.6, born: 0, hit: 0 })); }
+  paintCloth(); ui(); ro.observe($('stage')); requestAnimationFrame(frame);
+}
+/* Handy in the browser console, and for automated playtests */
+window.tanks = { get S() { return S; }, step, draw, newGame, nextRound, choose, control, autoAim, clearLine, set brain(f) { brain = f || control; }, ui };
+const hot = window.claude?.hot;
+hot?.snapshot?.(() => JSON.parse(JSON.stringify(S)));
+if (hot?.ready) hot.ready(start); else start(hot?.data ?? {});
+}
+</script>
+</body>
+</html>
