@@ -1,3 +1,4 @@
+import type { ToolId } from './tools';
 /** All the balance numbers. Change these to rebalance the game; no other file needs touching. */
 export const LEVEL_CAP = 12;
 /** XP needed to go from level n to n+1 (index 0 is unused). */
@@ -42,7 +43,7 @@ export interface MonsterInfo {
   /** Throws `count` burning embers that land after `wait` seconds. Below `rage` of its health it throws more, and sooner. */
   embers?: { count: number; radius: number; wait: number; power: number; every: number; rage: number };
   /** Leaders and bosses always drop this. */
-  prize?: { items: number; atLeast: number; gemGrade: 0 | 1; gold: number; respawn: number };
+  prize?: { items: number; atLeast: number; gemGrade: 0 | 1; gold: number; respawn: number; /** What it drops half the time. */ tool: ToolId };
 }
 export const MONSTERS: Record<MonsterKind, MonsterInfo> = {
   boar: {
@@ -53,30 +54,30 @@ export const MONSTERS: Record<MonsterKind, MonsterInfo> = {
   alpha: {
     name: 'Baboy-ramo Alpha', blurb: 'The scarred leader of the herd',
     health: 150, healthPerLevel: 28, damage: 9, damagePerLevel: 2.5, xp: 120, xpPerLevel: 20,
-    speed: 3, range: 1.5, windup: 0.65, cooldown: 1.9, radius: 0.6, prize: { items: 1, atLeast: 1, gemGrade: 0, gold: 60, respawn: 60 },
+    speed: 3, range: 1.5, windup: 0.65, cooldown: 1.9, radius: 0.6, prize: { items: 1, atLeast: 1, gemGrade: 0, gold: 60, respawn: 60, tool: 'forge' },
   },
   sigbin: {
     name: 'Sigbin', blurb: 'It walks backwards, and it hunts in packs',
-    health: 24, healthPerLevel: 13, damage: 4, damagePerLevel: 2.9, xp: 14, xpPerLevel: 5,
+    health: 8, healthPerLevel: 17, damage: 0, damagePerLevel: 4, xp: 14, xpPerLevel: 5,
     speed: 4.2, range: 1.35, windup: 0.45, cooldown: 1.6, radius: 0.36, hides: { call: 5 }, slips: { below: 0.5, time: 0.8 },
   },
   tiyanak: {
     name: 'Tiyanak', blurb: 'It cries like a lost baby to lure travelers',
-    health: 20, healthPerLevel: 15, damage: 4, damagePerLevel: 2.9, xp: 16, xpPerLevel: 6,
+    health: 47, healthPerLevel: 16, damage: 5, damagePerLevel: 4, xp: 16, xpPerLevel: 6,
     speed: 4.4, range: 1.15, windup: 0.32, cooldown: 1.2, radius: 0.3, sight: 2.6, hides: { call: 4, still: true }, drain: 0.6,
   },
   tikbalang: {
     name: 'Tikbalang', blurb: 'A horse-headed trickster. Step aside when it charges',
-    health: 60, healthPerLevel: 22, damage: 6, damagePerLevel: 3.5, xp: 26, xpPerLevel: 8,
+    health: 60, healthPerLevel: 29, damage: 6, damagePerLevel: 5.1, xp: 26, xpPerLevel: 8,
     speed: 3.7, range: 1.5, windup: 0.5, cooldown: 1.7, radius: 0.45, sight: 5.5,
     charge: { to: 7.5, wait: 0.85, speed: 13, reach: 7.5, power: 1.8, every: 5 },
   },
   kapre: {
     name: 'Kapre', blurb: 'The giant of the old balete tree',
-    health: 1200, healthPerLevel: 420, damage: 12, damagePerLevel: 4.2, xp: 900, xpPerLevel: 100,
+    health: 1200, healthPerLevel: 590, damage: 12, damagePerLevel: 7.1, xp: 900, xpPerLevel: 100,
     speed: 2.7, range: 2, windup: 0.75, cooldown: 2.2, radius: 0.9, sight: 5.5,
     embers: { count: 3, radius: 1.35, wait: 1.25, power: 1.5, every: 5.5, rage: 0.5 },
-    prize: { items: 2, atLeast: 2, gemGrade: 1, gold: 300, respawn: 120 },
+    prize: { items: 2, atLeast: 3, gemGrade: 1, gold: 300, respawn: 120, tool: 'goldChisel' },
   },
 };
 export const MONSTER_AI = { sight: 4.5, leash: 11, callRadius: 3, respawn: 14 };

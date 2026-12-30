@@ -6,12 +6,13 @@ export const SLOTS = ['weapon', 'armor', 'ring', 'boots'] as const;
 export type Slot = (typeof SLOTS)[number];
 export interface Bonus { attack: number; defense: number; health: number; crit: number; move: number }
 
-/** The four item classes, lowest to highest. Saves store the position in this list, so names can change freely. */
+/** Item classes, lowest first. Saves store the position in this list, so adding one in the middle needs a new save version (see save.ts). */
 export const QUALITY = [
-  { name: 'Plain', color: '#e9dcc0', power: 1, weight: 62, socket: 0.05 },
-  { name: 'Refined', color: '#86d17a', power: 1.25, weight: 27, socket: 0.2 },
-  { name: 'Elite', color: '#6cc3ee', power: 1.6, weight: 9, socket: 0.5 },
-  { name: 'Epic', color: '#ffc04a', power: 2.1, weight: 2, socket: 1 },
+  { name: 'Plain', color: '#cfc8bc', power: 1, weight: 58, socket: 0.05 },
+  { name: 'Refined', color: '#62e04e', power: 1.25, weight: 24, socket: 0.2 },
+  { name: 'Unique', color: '#5ab4ff', power: 1.42, weight: 9, socket: 0.35 },
+  { name: 'Elite', color: '#c77dff', power: 1.6, weight: 7, socket: 0.5 },
+  { name: 'Epic', color: '#ff9a2e', power: 2.1, weight: 2, socket: 1 },
 ];
 
 export interface Base { name: string; slot: Slot; level: number; tier: number; bonus: Partial<Bonus> }
@@ -20,17 +21,31 @@ export const BASES = {
   harvestBlade: { name: 'Squire Sword', slot: 'weapon', level: 1, tier: 0, bonus: { attack: 2.5 } },
   terraceKampilan: { name: 'Knight Longsword', slot: 'weapon', level: 3, tier: 1, bonus: { attack: 5 } },
   mistcutter: { name: 'Mistcutter', slot: 'weapon', level: 5, tier: 2, bonus: { attack: 8.5 } },
+  duskfang: { name: 'Duskfang', slot: 'weapon', level: 7, tier: 3, bonus: { attack: 12 } },
+  moonroot: { name: 'Moonroot Blade', slot: 'weapon', level: 9, tier: 4, bonus: { attack: 16 } },
+  emberbrand: { name: 'Emberbrand', slot: 'weapon', level: 12, tier: 5, bonus: { attack: 21 } },
   wovenVest: { name: 'Chain Hauberk', slot: 'armor', level: 1, tier: 0, bonus: { defense: 4, health: 8 } },
   bambooMail: { name: 'Steel Plate', slot: 'armor', level: 3, tier: 1, bonus: { defense: 8, health: 18 } },
   boarhideCoat: { name: 'Tuskguard Plate', slot: 'armor', level: 5, tier: 2, bonus: { defense: 13, health: 32 } },
+  nightpinePlate: { name: 'Nightpine Plate', slot: 'armor', level: 7, tier: 3, bonus: { defense: 18, health: 48 } },
+  spiritPlate: { name: 'Spirit Plate', slot: 'armor', level: 9, tier: 4, bonus: { defense: 23, health: 66 } },
+  emberPlate: { name: 'Emberlord Plate', slot: 'armor', level: 12, tier: 5, bonus: { defense: 30, health: 90 } },
   copperBand: { name: 'Copper Band', slot: 'ring', level: 1, tier: 0, bonus: { crit: 0.02 } },
   shellRing: { name: 'Carved Shell Ring', slot: 'ring', level: 3, tier: 1, bonus: { crit: 0.035, attack: 1 } },
   lanternRing: { name: 'Lantern Ring', slot: 'ring', level: 5, tier: 2, bonus: { crit: 0.05, attack: 2 } },
+  duskeyeRing: { name: 'Duskeye Ring', slot: 'ring', level: 7, tier: 3, bonus: { crit: 0.06, attack: 3 } },
+  baleteRing: { name: 'Balete Ring', slot: 'ring', level: 9, tier: 4, bonus: { crit: 0.07, attack: 4.5 } },
+  emberRing: { name: 'Great Ember Ring', slot: 'ring', level: 12, tier: 5, bonus: { crit: 0.085, attack: 6 } },
   strawSandals: { name: 'Straw Sandals', slot: 'boots', level: 1, tier: 0, bonus: { move: 0.03, defense: 1 } },
   hideBoots: { name: 'Hide Boots', slot: 'boots', level: 3, tier: 1, bonus: { move: 0.05, defense: 3 } },
   tuskBoots: { name: 'Tusk Boots', slot: 'boots', level: 5, tier: 2, bonus: { move: 0.07, defense: 5 } },
+  nightpineBoots: { name: 'Nightpine Boots', slot: 'boots', level: 7, tier: 3, bonus: { move: 0.08, defense: 7 } },
+  spiritBoots: { name: 'Spiritwalk Boots', slot: 'boots', level: 9, tier: 4, bonus: { move: 0.09, defense: 9 } },
+  emberBoots: { name: 'Emberstride Boots', slot: 'boots', level: 12, tier: 5, bonus: { move: 0.1, defense: 12 } },
 } satisfies Record<string, Base>;
 export type BaseId = keyof typeof BASES;
+/** How many levels of gear each slot has. */
+export const TIERS = Math.max(...Object.values(BASES).map(b => b.tier)) + 1;
 
 /** One actual item. `roll` is its luck (0.9 to 1.1); `sockets` is how many gems fit, `gems` the ones inside. */
 export interface Item { id: string; base: BaseId; quality: number; roll: number; sockets: number; gems: GemId[] }

@@ -1,7 +1,8 @@
 import { gemGrade, gemKind, type GemId, type GemKind } from '../shared/gems';
 import type { Slot } from '../shared/items';
+import type { ToolId } from '../shared/tools';
 
-/** Item pictures, painted in code at 48 x 48. `tier` 0 to 2 is how advanced the item is. */
+/** Item pictures, painted in code at 48 x 48. `tier` 0 to 5 is how advanced the item is. */
 type Ctx = CanvasRenderingContext2D;
 const shape = (c: Ctx, fill: string, p: number[]) => { c.fillStyle = fill; c.beginPath(); for (let i = 0; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.closePath(); c.fill(); };
 const disc = (c: Ctx, fill: string, x: number, y: number, a: number, b = a) => { c.fillStyle = fill; c.beginPath(); c.ellipse(x, y, a, b, 0, 0, 7); c.fill(); };
@@ -9,30 +10,37 @@ const stroke = (c: Ctx, col: string, w: number, p: number[]) => { c.strokeStyle 
 
 export function paintIcon(c: Ctx, slot: Slot, tier: number) {
   if (slot === 'weapon') {
-    const [blade, shade, trim] = [['#dfe4e4', '#98a3a8', '#e8a92f'], ['#f1f5f5', '#9fadb4', '#e8a92f'], ['#c9f3e8', '#62aea4', '#8fe3d2']][tier], w = 3 + tier * 0.8, end = 20 + tier * 3;
+    const [blade, shade, trim] = [['#dfe4e4', '#98a3a8', '#e8a92f'], ['#f1f5f5', '#9fadb4', '#e8a92f'], ['#c9f3e8', '#62aea4', '#8fe3d2'], ['#a9cfb4', '#4d7a62', '#ffe066'], ['#f3edff', '#a493d6', '#c3b2ff'], ['#a08aa0', '#5e4b63', '#ff9a2e']][tier], w = 3 + Math.min(tier, 3) * 0.8, end = 20 + Math.min(tier, 2) * 3;
     c.save(); c.translate(22, 26); c.rotate(-0.78);
-    shape(c, blade, [-8, -w, end - 6, -w, end, 0, end - 6, w, -8, w]); shape(c, shade, [-8, 0, end, 0, end - 6, w, -8, w]); if (tier === 2) for (const m of [-1, 1]) shape(c, m < 0 ? blade : shade, [-2, m * w, 1, m * (w + 4), 4, m * w]);
-    stroke(c, '#5a3426', 5, [-10, 0, -17, 0]); stroke(c, '#e8a92f', 4, [-9, -7 - tier, -9, 7 + tier]); disc(c, '#e8a92f', -20, 0, 3.8); disc(c, tier ? trim : '#b9812a', -20, 0, 1.8); c.restore();
+    shape(c, blade, [-8, -w, end - 6, -w, end, 0, end - 6, w, -8, w]); shape(c, shade, [-8, 0, end, 0, end - 6, w, -8, w]); if (tier === 2 || tier === 5) for (const m of [-1, 1]) shape(c, m < 0 ? blade : shade, [-2, m * w, 1, m * (w + 4), 4, m * w]);
+    if (tier === 3) for (const x of [2, 10]) shape(c, shade, [x, w, x + 3, w + 4.5, x + 6, w]); if (tier === 4) for (const m of [-1, 1]) shape(c, m < 0 ? blade : shade, [2, m * w, 9, m * (w + 3), 18, m * w]); if (tier === 5) { stroke(c, '#ff8a2f', 3, [-5, 0, 18, 0]); stroke(c, '#ffe08a', 1.2, [-4, 0, 16, 0]); }
+    stroke(c, '#5a3426', 5, [-10, 0, -17, 0]); stroke(c, '#e8a92f', 4, [-9, -7 - Math.min(tier, 3), -9, 7 + Math.min(tier, 3)]); disc(c, '#e8a92f', -20, 0, 3.8); disc(c, tier ? trim : '#b9812a', -20, 0, 1.8); c.restore();
   }
   if (slot === 'armor') {
-    const [main, side, lit] = [['#87919a', '#626b74', '#b4bec5'], ['#c3ccd1', '#7c8993', '#f3f7f7'], ['#7f93a6', '#4c5d72', '#c8f0e8']][tier];
+    const [main, side, lit] = [['#87919a', '#626b74', '#b4bec5'], ['#c3ccd1', '#7c8993', '#f3f7f7'], ['#7f93a6', '#4c5d72', '#c8f0e8'], ['#557263', '#2f4339', '#b5e2bd'], ['#d3cbea', '#8a7bb3', '#ffffff'], ['#8d7590', '#54435a', '#ffc48f']][tier];
     shape(c, main, [10, 9, 19, 6, 24, 10, 29, 6, 38, 9, 42, 20, 35, 23, 35, 42, 13, 42, 13, 23, 6, 20]); shape(c, side, [24, 10, 29, 6, 38, 9, 42, 20, 35, 23, 35, 42, 24, 42]);
     if (tier === 0) { for (let y = 14; y < 41; y += 5) for (let x = 15; x < 35; x += 5) disc(c, x > 24 ? '#4d565f' : lit, x + (y % 2 ? 0 : 2), y, 1.2); shape(c, '#b92f38', [18, 11, 30, 11, 30, 42, 18, 42]); shape(c, '#7d1f2e', [25, 11, 30, 11, 30, 42, 25, 42]); }
     else { stroke(c, lit, 2.6, [15, 13, 16, 22]); stroke(c, side, 2, [14, 29, 24, 32, 34, 29]); stroke(c, '#2a1c17', 1.2, [14, 36, 34, 36]); }
     if (tier === 2) { shape(c, '#fff3d6', [8, 9, 6, 0, 13, 7]); shape(c, '#fff3d6', [40, 9, 42, 0, 35, 7]); stroke(c, '#f0b93a', 2, [13, 11, 24, 15, 35, 11]); }
-    const p: number[] = []; for (let k = 0; k < 10; k++) { const a = k * Math.PI / 5 - Math.PI / 2, r = k % 2 ? 2.6 : 5.8; p.push(24 + Math.cos(a) * r, 22 + Math.sin(a) * r); } shape(c, tier === 2 ? '#8fe3d2' : '#f0b93a', p);
+    if (tier === 3) { stroke(c, '#d8c27a', 2, [13, 11, 24, 15, 35, 11]); for (const m of [-1, 1]) shape(c, lit, [24 + m * 16, 10, 24 + m * 23, 2, 24 + m * 19, 14]); }
+    if (tier === 4) { stroke(c, '#7a62c8', 2.4, [13, 11, 24, 15, 35, 11]); for (const m of [-1, 1]) { stroke(c, '#efe6ff', 2.4, [24 + m * 15, 9, 24 + m * 19, 1]); stroke(c, '#efe6ff', 2, [24 + m * 17, 5, 24 + m * 22, 4]); } }
+    if (tier === 5) { stroke(c, '#f0b93a', 2.4, [13, 11, 24, 15, 35, 11]); for (const m of [-1, 1]) { shape(c, '#ff9a2e', [24 + m * 13, 9, 24 + m * 22, 0, 24 + m * 18, 13]); stroke(c, '#ff8a2f', 1.8, [24 + m * 8, 27, 24 + m * 5, 32, 24 + m * 8, 38]); } }
+    const p: number[] = []; for (let k = 0; k < 10; k++) { const a = k * Math.PI / 5 - Math.PI / 2, r = k % 2 ? 2.6 : 5.8; p.push(24 + Math.cos(a) * r, 22 + Math.sin(a) * r); } shape(c, ['#f0b93a', '#f0b93a', '#8fe3d2', '#ffe066', '#7a62c8', '#ff9a2e'][tier], p);
   }
   if (slot === 'ring') {
-    const [band, light] = [['#b56a3c', '#e09a63'], ['#d9c7a6', '#fff4dc'], ['#d99a2b', '#ffd873']][tier];
+    const [band, light] = [['#b56a3c', '#e09a63'], ['#d9c7a6', '#fff4dc'], ['#d99a2b', '#ffd873'], ['#5f7d6a', '#b5e2bd'], ['#b9aede', '#ffffff'], ['#927a95', '#ffc48f']][tier];
     c.lineWidth = 6; c.strokeStyle = band; c.beginPath(); c.ellipse(24, 29, 12, 12, 0, 0, 7); c.stroke(); c.lineWidth = 2; c.strokeStyle = light; c.beginPath(); c.arc(24, 29, 13, 2.6, 4.4); c.stroke();
     if (tier === 0) stroke(c, light, 3, [20, 16, 28, 16]);
     if (tier === 1) { shape(c, '#f2a59b', [14, 15, 24, 3, 34, 15, 24, 19]); for (const x of [18, 24, 30]) stroke(c, '#c9695f', 1.5, [24, 18, x, 9]); }
     if (tier === 2) for (let k = 0; k < 5; k++) { const a = k * 1.2566 - 1.571; shape(c, k % 2 ? '#fff0b0' : '#d94436', [24, 12, 24 + Math.cos(a - 0.45) * 5, 12 + Math.sin(a - 0.45) * 5, 24 + Math.cos(a) * 10, 12 + Math.sin(a) * 10, 24 + Math.cos(a + 0.45) * 5, 12 + Math.sin(a + 0.45) * 5]); }
   }
+  if (slot === 'ring' && tier === 3) { disc(c, '#2f4339', 24, 13, 11, 7.5); disc(c, '#ffe066', 24, 13, 8.5, 5.5); disc(c, '#1d120d', 24, 13, 2, 5); }
+  if (slot === 'ring' && tier === 4) { shape(c, '#7a62c8', [24, 1, 33, 11, 24, 22, 15, 11]); shape(c, '#c3b2ff', [24, 1, 24, 22, 15, 11]); for (const m of [-1, 1]) stroke(c, '#8a7bb3', 2.4, [24 + m * 5, 20, 24 + m * 13, 15, 24 + m * 12, 7]); }
+  if (slot === 'ring' && tier === 5) { shape(c, '#c43f1c', [24, 0, 32, 9, 34, 17, 24, 23, 14, 17, 16, 9]); shape(c, '#ff9a2e', [24, 5, 30, 14, 24, 21, 18, 14]); shape(c, '#ffe08a', [24, 11, 27, 16, 24, 20, 21, 16]); for (const m of [-1, 1]) shape(c, '#f0b93a', [24 + m * 7, 22, 24 + m * 14, 14, 24 + m * 11, 24]); }
   if (slot === 'boots') for (const [x, y] of [[-2, -4], [9, 5]]) {
     c.save(); c.translate(x, y);
     if (tier === 0) { shape(c, '#a98343', [7, 31, 22, 27, 36, 31, 36, 36, 8, 37]); shape(c, '#dbb96c', [7, 29, 22, 25, 36, 29, 36, 32, 8, 33]); stroke(c, '#c4473a', 3, [13, 29, 23, 20, 30, 28]); }
-    else { const [m, d] = tier === 1 ? ['#9a6b45', '#6f492e'] : ['#5d5068', '#3e3548']; shape(c, m, [10, 10, 22, 10, 22, 25, 34, 29, 36, 36, 9, 36]); shape(c, d, [9, 32, 36, 32, 36, 37, 9, 37]); stroke(c, tier === 1 ? '#e6cfa0' : '#8fe3d2', 3, [10, 12, 22, 12]); if (tier === 2) shape(c, '#fff3d6', [30, 29, 38, 20, 36, 32]); }
+    else { const [m, d, cuff] = [['#9a6b45', '#6f492e', '#e6cfa0'], ['#5d5068', '#3e3548', '#8fe3d2'], ['#557263', '#2f4339', '#d8c27a'], ['#d3cbea', '#8a7bb3', '#7a62c8'], ['#8d7590', '#5a4860', '#ff9a2e']][tier - 1]; shape(c, m, [10, 10, 22, 10, 22, 25, 34, 29, 36, 36, 9, 36]); shape(c, d, [9, 32, 36, 32, 36, 37, 9, 37]); stroke(c, cuff, 3, [10, 12, 22, 12]); if (tier === 2) shape(c, '#fff3d6', [30, 29, 38, 20, 36, 32]); if (tier === 3) shape(c, '#b5e2bd', [10, 22, 2, 16, 10, 28]); if (tier === 4) for (const v of [15, 21]) shape(c, '#ffffff', [10, v, 1, v - 5, 10, v + 6]); if (tier === 5) { stroke(c, '#ff8a2f', 2.4, [10, 35, 35, 35]); shape(c, '#ff9a2e', [10, 18, 2, 9, 4, 20, 10, 26]); } }
     c.restore();
   }
 }
@@ -82,4 +90,23 @@ export function tonicUrl() {
   shape('#2a1c17', [17, 7, 31, 7, 31, 18, 39, 27, 39, 41, 34, 45, 14, 45, 9, 41, 9, 27, 17, 18]); shape('#dfeee0', [19, 12, 29, 12, 29, 19, 37, 28, 37, 40, 33, 43, 15, 43, 11, 40, 11, 28, 19, 19]);
   shape('#5fae5a', [13, 28, 35, 28, 37, 30, 37, 40, 33, 43, 15, 43, 11, 40, 11, 30]); shape('#8fd884', [14, 29, 20, 29, 19, 41, 14, 40]); shape('#b98a55', [18, 6, 30, 6, 29, 13, 19, 13]); shape('#f7e8c9', [21, 32, 27, 32, 27, 35, 30, 35, 30, 39, 27, 39, 27, 42, 21, 42, 21, 39, 18, 39, 18, 35, 21, 35]);
   return tonic = e.toDataURL();
+}
+
+export function paintTool(c: Ctx, id: ToolId) {
+  if (id === 'forge') {
+    shape(c, '#2a1c17', [11, 13, 25, 4, 40, 12, 45, 29, 35, 44, 13, 44, 3, 29]); shape(c, '#5b5160', [13, 15, 25, 7, 38, 14, 42, 29, 34, 41, 14, 41, 6, 28]); shape(c, '#837688', [13, 15, 25, 7, 28, 18, 16, 25, 6, 28]);
+    for (const [col, w] of [['#c43f1c', 6], ['#ff8f3a', 3.6], ['#ffe08a', 1.4]] as const) { stroke(c, col, w, [28, 12, 23, 22, 30, 28, 25, 38]); stroke(c, col, w * 0.8, [23, 22, 14, 27]); stroke(c, col, w * 0.8, [30, 28, 37, 26]); }
+    return;
+  }
+  const [lit, mid, dark] = id === 'goldChisel' ? ['#fff0a8', '#f2bd35', '#a87414'] : ['#eef5f7', '#a9bcc7', '#647783'];
+  c.save(); c.translate(24, 24); c.rotate(0.72);
+  shape(c, '#2a1c17', [-8, -24, 8, -24, 8, -4, 9, 14, 0, 25, -9, 14, -8, -4]); shape(c, '#8a5230', [-6, -22, 6, -22, 5, -5, -5, -5]); shape(c, '#b9784a', [-6, -22, -1, -22, -1, -5, -5, -5]);
+  shape(c, dark, [-6, -6, 6, -6, 6, -1, -6, -1]); shape(c, mid, [-4, -1, 4, -1, 7, 14, 0, 22, -7, 14]); shape(c, lit, [-4, -1, 0, -1, 0, 22, -7, 14]);
+  if (id === 'goldChisel') { stroke(c, '#d94436', 3, [-5, -13, 5, -13]); disc(c, '#ffffff', -2, 9, 1.5); }
+  c.restore();
+}
+export function toolUrl(id: ToolId) {
+  let url = cache.get(id);
+  if (!url) { const e = document.createElement('canvas'); e.width = e.height = 96; const c = e.getContext('2d')!; c.scale(2, 2); paintTool(c, id); url = e.toDataURL(); cache.set(id, url); }
+  return url;
 }

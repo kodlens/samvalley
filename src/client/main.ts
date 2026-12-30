@@ -1,7 +1,7 @@
 import * as Phaser from 'phaser';
 import { HERO, MONSTERS } from '../shared/data';
 import { GEMS, GEM_IDS, gemKind, gemName } from '../shared/gems';
-import { QUALITY, SLOTS, baseOf, itemName } from '../shared/items';
+import { QUALITY, SLOTS, TIERS, baseOf, itemName } from '../shared/items';
 import { DEEP, WIDE, COUNTER, ELDER, groundZ, index, zoneOf, type Point, type Zone } from '../shared/map';
 import { World, inCamp, present, type Monster } from '../shared/world';
 import { SwordFx } from './effects';
@@ -9,9 +9,11 @@ import { HERO_BOX, STILL, grip, heroKey } from './hero';
 import { lookOf } from './look';
 import { FOE } from './sigbin';
 import { LAND, PIECE, PROP, RISE, TH, TW, iso, paintAll } from './art';
-import { paintGem, paintGold, paintIcon } from './icons';
+import { paintGem, paintTool, paintGold, paintIcon } from './icons';
+import { TOOLS, TOOL_IDS } from '../shared/tools';
 import { play, setMood, type SoundName } from './sound';
-import { load, loadEffects } from './store';
+import { openHero } from './account';
+import { loadEffects, saveNow } from './store';
 import { openShop } from './shop';
 import { advice, banner, keep, log, playing, setupUi, updateUi, zone } from './ui';
 
@@ -19,10 +21,11 @@ interface Actor { sprite: Phaser.GameObjects.Image; shadow: Phaser.GameObjects.I
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const TICK = 1 / 60;
 
+const opened = await openHero();
 class Valley extends Phaser.Scene {
-  private saved = load();
+  private saved = opened;
   world = new World(Math.random, this.saved);
-  private loot = new Map<number, { icon: Phaser.GameObjects.Image; glow: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text | null }>(); private saveIn = 5;
+  private loot = new Map<number, { icon: Phaser.GameObjects.Image; glow: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text | null; beam?: Phaser.GameObjects.Image }>(); private saveIn = 5;
   private fx!: SwordFx;
   private me!: Actor; private foes: Actor[] = []; private bars!: Phaser.GameObjects.Graphics; private mark!: Phaser.GameObjects.Image; private focus!: Phaser.GameObjects.Image;
   private fires: Phaser.GameObjects.Image[] = []; private mists: { i: Phaser.GameObjects.Image; v: number }[] = [];
@@ -31,8 +34,8 @@ class Valley extends Phaser.Scene {
   create() {
     paintAll(this, this.world.map);
     const icon = (key: string, f: (c: CanvasRenderingContext2D) => void) => { const t = this.textures.createCanvas(key, 96, 96)!, c = t.getContext(); c.scale(2, 2); f(c); t.refresh(); };
-    for (const s of SLOTS) for (let k = 0; k < 3; k++) icon(`${s}${k}`, c => paintIcon(c, s, k));
-    icon('gold', paintGold); for (const g of GEM_IDS) icon(g, c => paintGem(c, g));
+    for (const s of SLOTS) for (let k = 0; k < TIERS; k++) icon(`${s}${k}`, c => paintIcon(c, s, k));
+    icon('gold', paintGold); for (const g of GEM_IDS) icon(g, c => paintGem(c, g)); for (const k of TOOL_IDS) icon(k, c => paintTool(c, k));
     this.cameras.main.setBackgroundColor('#8fb0a4');
     for (let k = 0; k < LAND.pieces; k++) this.add.image(LAND.x + k * PIECE, LAND.y, `land${k}`).setOrigin(0).setScale(1 / LAND.scale).setDepth(-10);
     for (const p of this.world.map.props) {
@@ -55,7 +58,7 @@ class Valley extends Phaser.Scene {
     const p = iso(this.world.hero.x, this.world.hero.y); this.cameras.main.centerOn(p.x, p.y);
     this.input.on('pointerdown', (q: Phaser.Input.Pointer) => this.click(q, true));
     setupUi(this.world, !!this.saved, this.fx);
-    window.addEventListener('pagehide', () => keep(this.world)); document.addEventListener('visibilitychange', () => { if (document.hidden) keep(this.world); });
+    window.addEventListener('pagehide', () => { keep(this.world); saveNow(); }); document.addEventListener('visibilitychange', () => { if (document.hidden) { keep(this.world); saveNow(); } });
   }
   private fit() { this.cameras.main.setZoom(Phaser.Math.Clamp(Math.min(this.scale.height / 600, this.scale.width / 480), 0.75, 1.7)); }
   private screen(p: Point) { return iso(p.x, p.y, groundZ(this.world.map, p.x, p.y)); }
@@ -125,7 +128,7 @@ class Valley extends Phaser.Scene {
       if (e.type === 'hurt') { this.me.flash = 0.12; const s = this.screen(h); play('hurt'); this.float(s.x, s.y - 102, `-${e.amount}`, '#ff8a76', 17); }
       if (e.type === 'level') { banner(`Level ${e.level}`); play('level'); const s = this.screen(h); this.sparks(s.x, s.y - 40, 30, 0xffd35e); }
       if (e.type === 'death') { play('death'); banner('You have fallen', 2800); }
-      if (e.type === 'took') { if (e.item) { log(`Picked up ${itemName(e.item)}`, QUALITY[e.item.quality].color); play('item'); } else if (e.gem) { log(`Found a ${gemName(e.gem)}`, GEMS[gemKind(e.gem)].color); play('gem'); } else { log(`+${e.gold} gold`, '#ffd35e'); play('coin'); } this.saveIn = 0; }
+      if (e.type === 'took') { if (e.item) { log(`Picked up ${itemName(e.item)}`, QUALITY[e.item.quality].color); play('item'); } else if (e.gem) { log(`Found a ${gemName(e.gem)}`, GEMS[gemKind(e.gem)].color); play('gem'); } else if (e.tool) { log(`Found: ${TOOLS[e.tool].name}`, TOOLS[e.tool].color); play('gem'); } else { log(`+${e.gold} gold`, '#ffd35e'); play('coin'); } this.saveIn = 0; }
       if (e.type === 'full') { log('Your bag is full', '#ff9d8a'); }
       if (e.type === 'wake' || e.type === 'slip') {
         const m = this.world.monsters[e.id], s = this.screen(m);
@@ -191,14 +194,15 @@ class Valley extends Phaser.Scene {
     for (const d of this.world.drops) {
       live.add(d.id); const s = this.screen(d); let v = this.loot.get(d.id);
       if (!v) {
-        const named = d.item ? { name: itemName(d.item), color: QUALITY[d.item.quality].color } : d.gem ? { name: gemName(d.gem), color: GEMS[gemKind(d.gem)].color } : null, tint = Phaser.Display.Color.HexStringToColor(named?.color ?? '#ffd35e').color;
-        v = { icon: this.add.image(s.x, s.y - 10, d.item ? `${baseOf(d.item).slot}${baseOf(d.item).tier}` : d.gem ?? 'gold').setScale(d.item ? 0.32 : 0.24), glow: this.add.image(s.x, s.y, 'ring').setTint(tint).setDepth(-3).setScale(0.36), label: null };
-        if (named) { v.label = this.add.text(s.x, s.y - 32, named.name, { fontFamily: '"Alegreya Sans",sans-serif', fontStyle: '700', fontSize: '13px', color: named.color, backgroundColor: '#2a1c17cc', padding: { x: 5, y: 1 }, resolution: 3 }).setOrigin(0.5).setDepth(880); if (d.gem || (d.item && d.item.quality > 1)) { play('treasure'); this.sparks(s.x, s.y - 10, 24, tint); } }
+        const named = d.item ? { name: itemName(d.item), color: QUALITY[d.item.quality].color } : d.gem ? { name: gemName(d.gem), color: GEMS[gemKind(d.gem)].color } : d.tool ? TOOLS[d.tool] : null, tint = Phaser.Display.Color.HexStringToColor(named?.color ?? '#ffd35e').color;
+        v = { icon: this.add.image(s.x, s.y - 10, d.item ? `${baseOf(d.item).slot}${baseOf(d.item).tier}` : d.gem ?? d.tool ?? 'gold').setScale(d.item ? 0.32 : 0.24), glow: this.add.image(s.x, s.y, 'ring').setTint(tint).setDepth(-3).setScale(0.36), label: null };
+        const q = d.item?.quality ?? 0; if (d.item) v.glow.setScale(0.36 + q * 0.04); if (q > 1) v.beam = this.add.image(s.x, s.y + 4, 'beam').setOrigin(0.5, 1).setTint(tint).setBlendMode(Phaser.BlendModes.ADD).setScale([0, 0, 0.36, 0.55, 0.75][q], [0, 0, 0.3, 0.5, 0.75][q]);
+        if (named) { v.label = this.add.text(s.x, s.y - 32, named.name, { fontFamily: '"Alegreya Sans",sans-serif', fontStyle: q ? '800' : '700', fontSize: `${13 + q}px`, color: q ? '#1d120d' : named.color, backgroundColor: q ? named.color : '#2a1c17cc', padding: { x: 6, y: 1 }, resolution: 3 }).setOrigin(0.5).setDepth(880 + q * 0.1); if (d.gem || d.tool || q > 2) { play('treasure'); this.sparks(s.x, s.y - 10, 24, tint); } }
         this.loot.set(d.id, v);
       }
-      v.icon.setDepth(d.x + d.y).setY(s.y - 10 + (calm || (!d.item && !d.gem) ? 0 : Math.sin(t * 3 + d.id) * 2)); const a = Math.min(1, d.left / 5); v.icon.setAlpha(a); v.glow.setAlpha(a * 0.8).setVisible(!!d.item || !!d.gem); v.label?.setAlpha(a);
+      v.icon.setDepth(d.x + d.y).setY(s.y - 10 + (calm || d.gold > 0 ? 0 : Math.sin(t * 3 + d.id) * 2)); const a = Math.min(1, d.left / 5); v.icon.setAlpha(a); v.glow.setAlpha(a * 0.8).setVisible(d.gold === 0); v.label?.setAlpha(a); v.beam?.setDepth(d.x + d.y - 0.01).setAlpha(a * (calm ? 0.7 : 0.65 + Math.sin(t * 2.5 + d.id) * 0.15));
     }
-    for (const [id, v] of this.loot) if (!live.has(id)) { v.icon.destroy(); v.glow.destroy(); v.label?.destroy(); this.loot.delete(id); }
+    for (const [id, v] of this.loot) if (!live.has(id)) { v.icon.destroy(); v.glow.destroy(); v.beam?.destroy(); v.label?.destroy(); this.loot.delete(id); }
   }
   /** Marks on the ground for attacks that are about to land, and the embers on their way down. */
   private danger(dt: number) {

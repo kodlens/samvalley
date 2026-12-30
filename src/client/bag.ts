@@ -1,7 +1,8 @@
 import { GEMS, GEM_IDS, GEM_KINDS, GEM_RULES, GRADES, countGems, gemEffect, gemGrade, gemKind, gemName, nextGem, type GemId } from '../shared/gems';
-import { LOOT, QUALITY, SLOTS, baseOf, itemBonus, itemName, noBonus, type Bonus, type Item, type Slot } from '../shared/items';
+import { BASES, LOOT, QUALITY, SLOTS, baseOf, itemBonus, itemName, noBonus, type Bonus, type Item, type Slot } from '../shared/items';
+import { TOOLS, TOOL_IDS, chiselFor, countTools, nextLevel, type ToolId } from '../shared/tools';
 import type { World } from '../shared/world';
-import { gemUrl, iconUrl } from './icons';
+import { gemUrl, iconUrl, toolUrl } from './icons';
 import { play } from './sound';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -10,7 +11,7 @@ const LABEL: Record<keyof Bonus, string> = { attack: 'Attack', defense: 'Defense
 const show = (k: keyof Bonus, v: number) => k === 'crit' || k === 'move' ? `${(v * 100).toFixed(1)}%` : k === 'health' ? `${Math.round(v)}` : v.toFixed(1);
 
 /** What is chosen on screen. `socket` is the socket being changed on the chosen item. */
-const view = { tab: 'gear' as 'gear' | 'gems', item: null as string | null, socket: null as number | null, gem: null as GemId | null };
+const view = { tab: 'gear' as 'gear' | 'gems', item: null as string | null, socket: null as number | null, gem: null as GemId | null, tool: null as ToolId | null };
 let drawn = '', world: World, changed: () => void;
 
 const picture = (src: string) => { const i = document.createElement('img'); i.src = src; i.alt = ''; i.draggable = false; return i; };
@@ -28,7 +29,8 @@ export function setupBag(w: World, onChange: () => void) {
     b.addEventListener('click', () => choose(world.hero.bag[i]?.id ?? null));
     b.addEventListener('dblclick', () => { const it = world.hero.bag[i]; if (it) wear(it.id); });
   }
-  for (const g of [0, 1, 2]) for (const k of GEM_KINDS) { const id = `${k}${g}` as GemId; make('pouch', `gem-${id}`).addEventListener('click', () => { view.gem = id; drawn = ''; }); }
+  for (const g of [0, 1, 2]) for (const k of GEM_KINDS) { const id = `${k}${g}` as GemId; make('pouch', `gem-${id}`).addEventListener('click', () => { view.gem = id; view.tool = null; drawn = ''; }); }
+  for (const k of TOOL_IDS) make('tools', `tool-${k}`).addEventListener('click', () => { view.tool = k; view.gem = null; drawn = ''; });
   $('tabGear').addEventListener('click', () => { view.tab = 'gear'; drawn = ''; });
   $('tabGems').addEventListener('click', () => { view.tab = 'gems'; drawn = ''; });
 }
@@ -37,7 +39,7 @@ const wear = (id: string) => { if (did(world.equip(id), () => play('wear'))) cho
 function cell(b: HTMLElement, item: Item | undefined, label: string) {
   const locked = !!item && baseOf(item).level > world.hero.level, name = item ? itemName(item) : label;
   b.replaceChildren(); b.classList.toggle('on', !!item && item.id === view.item && view.tab === 'gear'); b.classList.toggle('locked', locked);
-  b.style.setProperty('--q', item ? QUALITY[item.quality].color : 'transparent'); b.setAttribute('aria-label', name); b.title = name;
+  b.style.setProperty('--q', item ? QUALITY[item.quality].color : 'transparent'); if (item) b.dataset.q = `${item.quality}`; else delete b.dataset.q; b.setAttribute('aria-label', name); b.title = name;
   if (!item) { if (label !== 'Empty') b.textContent = label; return; }
   b.append(picture(iconUrl(baseOf(item).slot, baseOf(item).tier)));
   if (item.sockets) { const s = document.createElement('span'); s.className = 'sockets'; for (let k = 0; k < item.sockets; k++) { const d = document.createElement('i'), g = item.gems[k]; if (g) d.style.background = GEMS[gemKind(g)].color; s.append(d); } b.append(s); }
@@ -45,7 +47,7 @@ function cell(b: HTMLElement, item: Item | undefined, label: string) {
 
 function itemDetail(item: Item, worn: boolean): HTMLElement[] {
   const h = world.hero, base = baseOf(item), other = worn ? undefined : h.gear[base.slot], mine = itemBonus(item), theirs = other ? itemBonus(other) : noBonus();
-  const title = line(itemName(item), 'strong'); title.style.color = QUALITY[item.quality].color;
+  const title = line(itemName(item), 'strong'); title.className = 'band'; title.style.setProperty('--q', QUALITY[item.quality].color);
   const stats = document.createElement('ul');
   for (const k of Object.keys(LABEL) as (keyof Bonus)[]) {
     if (!mine[k] && !theirs[k]) continue;
@@ -71,6 +73,15 @@ function itemDetail(item: Item, worn: boolean): HTMLElement[] {
       out.push(have.length ? line('Choose a gem to put in:') : line('You have no gems yet. Monsters drop them now and then.'), list);
     }
   }
+  const improve = document.createElement('div'); improve.className = 'improve'; out.push(improve);
+  const offer = (id: string, tool: ToolId, need: number, label: string, note: string, off: boolean, act: () => boolean) => {
+    const have = countTools(h.tools, tool), b = button('', () => did(act(), () => play('forge')), !world.alive || off || have < need), t = line(label, 'span'); b.id = id;
+    t.append(line(note || `Uses ${need} ${TOOLS[tool].name}${need > 1 ? 's' : ''}. You have ${have}`, 'small')); b.append(picture(toolUrl(tool)), t); improve.append(b);
+  };
+  const cut = chiselFor(item), next = nextLevel(item);
+  if (cut) offer('chisel', cut, 1, item.sockets ? 'Add a second socket' : 'Add a socket', '', false, () => world.chisel(item.id));
+  if (next) { const to = BASES[next.base]; offer('forge', 'forge', next.stones, `Upgrade to ${to.name}, level ${to.level}`, to.level > h.level ? `You must reach level ${to.level} first` : '', to.level > h.level, () => world.forge(item.id)); }
+  else improve.append(line('This is the highest item level for now.'));
   const acts = document.createElement('div'); acts.className = 'acts';
   if (worn) acts.append(button('Take off', () => did(world.unequip(base.slot), () => play('wear')), !world.alive || h.bag.length >= LOOT.bagSize));
   else acts.append(button('Wear', () => wear(item.id), !world.alive || base.level > h.level), button('Drop', () => { world.discard(item.id); choose(null); changed(); }, !world.alive));
@@ -86,13 +97,18 @@ function gemDetail(id: GemId): HTMLElement[] {
   return [...out, line(`${GEM_RULES.combine} of these make 1 ${gemName(next)}: ${gemEffect(next)}.`), b];
 }
 
+function toolDetail(id: ToolId): HTMLElement[] {
+  const t = TOOLS[id], title = line(t.name, 'strong'); title.style.color = t.color;
+  return [title, line(`${t.about}. You have ${countTools(world.hero.tools, id)}.`), line('To use it, open the Gear tab and choose an item.'), line(t.price ? 'Monsters drop it now and then, and Aling Rosa sells it.' : 'Monsters rarely drop it. The kapre has it half the time.')];
+}
+
 export function updateBag() {
-  const h = world.hero, key = JSON.stringify([h.bag, h.gear, h.pouch, h.level, h.gold, view, world.alive]);
+  const h = world.hero, key = JSON.stringify([h.bag, h.gear, h.pouch, h.tools, h.level, h.gold, view, world.alive]);
   if (key === drawn) return; drawn = key;
-  const gear = view.tab === 'gear', total = GEM_IDS.reduce((n, g) => n + countGems(h.pouch, g), 0);
-  $('gold').textContent = `${h.gold} gold`; $('space').textContent = gear ? `${h.bag.length} of ${LOOT.bagSize} spaces used` : 'Gems take no bag space.';
-  $('tabGear').setAttribute('aria-pressed', `${gear}`); $('tabGems').setAttribute('aria-pressed', `${!gear}`); $('tabGems').textContent = total ? `Gems (${total})` : 'Gems';
-  $('cells').hidden = !gear; $('pouch').hidden = gear;
+  const gear = view.tab === 'gear', total = GEM_IDS.reduce((n, g) => n + countGems(h.pouch, g), 0) + TOOL_IDS.reduce((n, k) => n + countTools(h.tools, k), 0);
+  $('gold').textContent = `${h.gold} gold`; $('space').textContent = gear ? `${h.bag.length} of ${LOOT.bagSize} spaces used` : 'Gems and tools take no bag space.';
+  $('tabGear').setAttribute('aria-pressed', `${gear}`); $('tabGems').setAttribute('aria-pressed', `${!gear}`); $('tabGems').textContent = total ? `Gems, tools (${total})` : 'Gems, tools';
+  $('cells').hidden = !gear; $('pouch').hidden = $('tools').hidden = gear;
   for (const s of SLOTS) cell($(`worn-${s}`), h.gear[s], SLOT_NAME[s]);
   for (let i = 0; i < LOOT.bagSize; i++) cell($(`cell-${i}`), h.bag[i], 'Empty');
   for (const id of GEM_IDS) {
@@ -100,8 +116,12 @@ export function updateBag() {
     b.classList.toggle('none', !n); b.classList.toggle('on', view.gem === id); b.classList.toggle('ready', n >= GEM_RULES.combine && !!nextGem(id));
     if (n) { const c = line(`${n}`, 'span'); c.className = 'count'; b.append(c); }
   }
+  for (const k of TOOL_IDS) {
+    const b = $(`tool-${k}`), n = countTools(h.tools, k); b.replaceChildren(picture(toolUrl(k))); b.title = TOOLS[k].name; b.setAttribute('aria-label', `${TOOLS[k].name}, you have ${n}`); b.classList.toggle('none', !n); b.classList.toggle('on', view.tool === k);
+    if (n) { const c = line(`${n}`, 'span'); c.className = 'count'; b.append(c); }
+  }
   const worn = Object.values(h.gear).find(i => i.id === view.item), item = worn ?? h.bag.find(i => i.id === view.item);
-  const parts = gear ? (item ? itemDetail(item, !!worn) : null) : view.gem ? gemDetail(view.gem) : null;
+  const parts = gear ? (item ? itemDetail(item, !!worn) : null) : view.gem ? gemDetail(view.gem) : view.tool ? toolDetail(view.tool) : null;
   $('detail').hidden = !parts; $('bagHint').hidden = !!parts; if (parts) $('detail').replaceChildren(...parts);
   $('bagHint').textContent = gear ? 'Choose an item to see what it does. Double-click to wear it.' : `Rows are ${GRADES.join(', ')}. Choose a gem to see what it does.`;
 }

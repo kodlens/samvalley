@@ -162,6 +162,8 @@ export function paintAll(s: Phaser.Scene, m: GameMap) {
   paintSwords(s);
   for (const kind of ['boar', 'alpha']) for (let p = 0; p < 8; p++) sheet(s, `${kind}-${p}`, FOE.boar.w, FOE.boar.h, c => { c.translate(FOE.boar.w / 2, FOE.boar.foot); boar(c, p, kind === 'alpha'); });
   sheet(s, 'shadow', 60, 30, c => oval(c, '#1c241e', 30, 15, 27, 12));
+  // A soft shaft of light over Unique, Elite and Epic loot, taller for the better ones
+  sheet(s, 'beam', 40, 130, c => { for (let k = 0; k < 9; k++) { const w = 34 - k * 3.6, g = c.createLinearGradient(0, 0, 0, 130); g.addColorStop(0, '#ffffff00'); g.addColorStop(0.75, '#ffffff16'); g.addColorStop(1, '#ffffff30'); c.fillStyle = g; c.beginPath(); c.moveTo(20 - w / 2, 0); c.lineTo(20 + w / 2, 0); c.lineTo(20 + w / 2, 124); c.ellipse(20, 124, w / 2, 5, 0, 0, Math.PI); c.closePath(); c.fill(); } });
   sheet(s, 'ring', 60, 32, c => { c.strokeStyle = '#ffffff'; c.lineWidth = 3; c.beginPath(); c.ellipse(30, 16, 25, 12, 0, 0, 7); c.stroke(); });
   sheet(s, 'spark', 12, 12, c => oval(c, '#ffffff', 6, 6, 5));
   sheet(s, 'mist', 256, 128, c => { c.scale(1, 0.5); const g = c.createRadialGradient(128, 128, 5, 128, 128, 126); g.addColorStop(0, '#f1f8f2cc'); g.addColorStop(1, '#f1f8f200'); c.fillStyle = g; c.fillRect(0, 0, 256, 256); });

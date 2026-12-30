@@ -12,7 +12,7 @@ const FX: Record<GemKind, { main: number; light: number; shapes: string[] }> = {
   earth: { main: 0x6fae4a, light: 0xc9e08a, shapes: ['fxLeaf', 'fxStone'] }, blood: { main: 0xd92f4c, light: 0xff9aa8, shapes: ['fxPuff', 'fxDot'] }, star: { main: 0xffcf3d, light: 0xfff6c2, shapes: ['fxStar'] },
 };
 /** Glow of each item class. Only Epic swords burn on their own, without any gem. */
-const EPIC = 3, GLOW = [0, 0, 0xa9dcff, 0xff8a2f], LIMIT = 170;
+const EPIC = 4, GLOW = [0, 0, 0x8fccff, 0xc99aff, 0xff8a2f], LIMIT = 170;
 
 interface Bit { i: Phaser.GameObjects.Image; vx: number; vy: number; lift: number; spin: number; life: number; age: number; size: number; alpha: number; home: boolean }
 export interface Held { x: number; y: number; grip: Grip; flip: boolean; back: boolean; tilt: number; depth: number; swing: number; alive: boolean }
@@ -72,7 +72,7 @@ export class SwordFx {
     this.at = turn(0, -48);
     this.blade.setTexture(`sword${look.sword}`).setPosition(hand.x, hand.y).setOrigin(h.flip ? 1 - ox : ox, 0.5).setFlipX(h.flip).setRotation(angle).setScale(0.5).setDepth(h.depth + 0.002).setAlpha(h.alive ? 1 : 0.75);
 
-    const lead = look.gems[0], tint = lead ? FX[lead.kind].main : GLOW[look.quality], strength = Math.max(lead ? 0.3 + lead.grade * 0.2 : 0, [0, 0, 0.5, 0.8][look.quality]) * (0.85 + Math.sin(t * 3) * 0.15);
+    const lead = look.gems[0], tint = lead ? FX[lead.kind].main : GLOW[look.quality], strength = Math.max(lead ? 0.3 + lead.grade * 0.2 : 0, [0, 0, 0.3, 0.5, 0.8][look.quality]) * (0.85 + Math.sin(t * 3) * 0.15);
     this.glow.setVisible(on && strength > 0); if (this.glow.visible) this.glow.setTexture(`glow${look.sword}`).setPosition(hand.x, hand.y).setOrigin(h.flip ? 1 - ox : ox, 0.5).setFlipX(h.flip).setRotation(angle).setScale(0.5).setTint(tint).setAlpha(strength).setDepth(h.depth + 0.001);
     this.ink.clear().setDepth(h.depth + 0.003);
     const wait = (t % 2.6) / 0.45; this.glint.setVisible(on && look.quality > 0 && wait < 1); if (this.glint.visible) { const p = point(h.grip, 8 + (reach - 10) * wait, -1); this.glint.setPosition(p.x, p.y).setScale(Math.sin(wait * Math.PI) * 0.42).setAngle(wait * 90).setTint(look.quality === EPIC ? 0xffe7a0 : 0xffffff).setDepth(h.depth + 0.004); }

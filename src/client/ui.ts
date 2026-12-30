@@ -1,7 +1,7 @@
 import { setupBag, updateBag } from './bag';
 import { setupShop, updateShop } from './shop';
 import { LEVELS, type SwordFx } from './effects';
-import { loadSound, startOver, store, storeEffects, storeSound } from './store';
+import { loadSound, onCloud, startOver, store, storeEffects, storeSound } from './store';
 import { HERO, LEVEL_CAP, MONSTERS, STAT_INFO, XP_TO_NEXT, type Stat } from '../shared/data';
 import type { Zone } from '../shared/map';
 import type { World } from '../shared/world';
@@ -27,13 +27,17 @@ export function zone(z: Zone, level: number) {
 }
 /** What the village elder says, depending on how far you have come. */
 export const advice = (level: number) => level < 3 ? 'The boars west of town are a good start. Sell what you do not need to Aling Rosa.' : level < 5 ? 'Three gems of one kind make a better one. Refined gear has a socket for it.' : level < 9 ? 'Take the trail east to the pine forest. A sigbin you have hurt will come at you from behind.' : level < 12 ? 'When a tikbalang stops and lowers its head, step aside. It cannot turn.' : 'The kapre waits past the grove. Carry tonics, and never stand where his embers fall.';
-export const playing = () => $('help').hidden;
+export const playing = () => $('help').hidden && $('moved').hidden;
 
 export function setupUi(world: World, returning: boolean, fx: SwordFx) {
   const showFx = () => { $('effects').textContent = `Sword effects: ${fx.level}`; }; showFx();
   $('effects').addEventListener('click', () => { fx.level = LEVELS[(LEVELS.indexOf(fx.level) + 1) % LEVELS.length]; storeEffects(fx.level); showFx(); });
   setupBag(world, () => keep(world)); setupShop(world, () => keep(world));
-  if (returning) $('play').textContent = `Continue at level ${world.hero.level}`;
+  $('play').textContent = returning ? `Continue at level ${world.hero.level}` : 'Enter the valley'; ($('play') as HTMLButtonElement).disabled = false;
+  onCloud(s => {
+    text('cloud', { guest: 'Playing as a guest. Your hero is kept in this browser only.', saved: 'Your hero is saved to your account.', saving: 'Saving to your account...', offline: 'Could not reach your account. Your progress is kept here and sent later.', conflict: 'Your hero was opened somewhere else.' }[s]);
+    text('openAccount', s === 'guest' ? 'Save online with an account' : 'Account'); $('moved').hidden = s !== 'conflict';
+  });
   for (const s of Object.keys(STAT_INFO) as Stat[]) {
     const row = document.createElement('div'); row.className = 'row';
     row.innerHTML = `<span>${s[0].toUpperCase() + s.slice(1)}<small>${STAT_INFO[s]}</small></span><b id="v-${s}"></b><button id="add-${s}" aria-label="Add a point to ${s}">+</button>`;
@@ -50,8 +54,9 @@ export function setupUi(world: World, returning: boolean, fx: SwordFx) {
   const drink = () => { if (!world.drink() && world.alive && !world.hero.tonics) log('No tonics left. The town shop sells them.', '#ff9d8a'); };
   const press = (id: string, f: () => void) => $(id).addEventListener('click', e => { (e.currentTarget as HTMLElement).blur(); f(); });
   press('spin', () => { if (playing()) world.spin(); }); press('tonic', () => { if (playing()) drink(); }); press('openStats', stats); press('openBag', bag);
-  press('restart', () => { $('sure').hidden = false; $('restart').hidden = true; }); press('keep', () => { $('sure').hidden = true; $('restart').hidden = false; }); press('erase', startOver); press('sound', () => toggle('sounds')); press('mute', mute);
-  press('play', () => { $('help').hidden = true; startSound(); banner('The Rice Terraces'); });
+  press('restart', () => { $('sure').hidden = false; $('restart').hidden = true; }); press('keep', () => { $('sure').hidden = true; $('restart').hidden = false; }); press('erase', () => void startOver().then(ok => { if (!ok) log('Could not reach your account, so nothing was erased.', '#ff9d8a'); }));
+  press('openAccount', () => { $('stats').hidden = true; $('play').textContent = 'Keep playing'; $('help').hidden = false; }); press('reload', () => location.reload()); press('sound', () => toggle('sounds')); press('mute', mute);
+  press('play', () => { $('help').hidden = true; startSound(); if ($('play').textContent !== 'Keep playing') banner('The Rice Terraces'); });
   window.addEventListener('keydown', e => {
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || !playing()) return;
     if (e.code === 'Space' || e.code === 'Digit1') { e.preventDefault(); world.spin(); }

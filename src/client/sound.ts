@@ -46,6 +46,7 @@ export const SOUNDS = {
   treasure: (r, o, t) => { [523, 659, 880, 1175].forEach((f, i) => metal(r, o, t + i * 0.08, f, 0.7, 0.15)); },
   gem: (r, o, t) => { metal(r, o, t, 1180, 0.4, 0.13); metal(r, o, t + 0.07, 1770, 0.5, 0.1); },
   combine: (r, o, t) => { air(r, o, t, 500, 3000, 0.4, 0.1, 'bandpass', 0.3); [587, 784, 988, 1319].forEach((f, i) => metal(r, o, t + 0.1 + i * 0.09, f, 0.8, 0.14)); },
+  forge: (r, o, t, p) => { for (const [w, v] of [[0, 0.2], [0.17, 0.26]]) { air(r, o, t + w, 2400, 700, 0.06, v * 1.4); metal(r, o, t + w, 830 * p, 0.7, v, [1, 1.51, 2.32, 3.7]); } },
   wear: (r, o, t, p) => { air(r, o, t, 1400 * p, 600, 0.1, 0.2); metal(r, o, t + 0.05, 620 * p, 0.18, 0.09); },
   clap: (r, o, t, p) => { for (const w of [0, 0.09]) air(r, o, t + w, 1500 * p, 900, 0.08, 0.95, 'bandpass', 0.002, 1); },
   slip: (r, o, t, p) => { air(r, o, t, 1800 * p, 260, 0.35, 0.2, 'bandpass', 0.02); tone(r, o, t, 420 * p, 90, 0.3, 'sine', 0.12); },

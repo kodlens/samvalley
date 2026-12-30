@@ -25,6 +25,8 @@
   <div id="rows"></div>
   <p id="totals"></p>
   <button id="effects">Sword effects: Full</button>
+  <p id="cloud"></p>
+  <button id="openAccount">Account</button>
   <button id="restart">Start a new hero</button>
   <div id="sure" hidden><p>This erases your level, gold and gear for good.</p><button id="erase">Erase and restart</button><button id="keep">Keep my hero</button></div>
 </section>
@@ -34,6 +36,7 @@
   <div id="tabs"><button id="tabGear">Gear</button><button id="tabGems">Gems</button></div>
   <div id="cells"></div>
   <div id="pouch" hidden></div>
+  <div id="tools" hidden></div>
   <p id="space"></p>
   <p id="bagHint"></p>
   <div id="detail" hidden></div>
@@ -60,8 +63,23 @@
   <button id="sound" title="Sound settings (M mutes)"><b>Sound</b><kbd>M</kbd></button>
 </nav>
 <div id="help"><h1>SamValley</h1><p>Legend of the Great Gem</p>
-<ul><li><b>Click</b> the ground to walk, or hold to keep walking</li><li><b>Click a monster</b> to attack it</li><li><b>Space</b> to spin and hit everything around you</li><li><b>Click an item</b> on the ground to pick it up, or press F</li><li>Return to <b>town</b> to heal and shop, or press Q to drink a tonic</li></ul>
-<button id="play">Enter the valley</button></div>
+<ul id="tips"><li><b>Click</b> the ground to walk, or hold to keep walking</li><li><b>Click a monster</b> to attack it</li><li><b>Space</b> to spin and hit everything around you</li><li><b>Click an item</b> on the ground to pick it up, or press F</li><li>Return to <b>town</b> to heal and shop, or press Q to drink a tonic</li></ul>
+<div id="choice" hidden><p id="question"></p><div id="answers"></div></div>
+<form id="newPassword" hidden><label>New password<input id="password2" type="password" autocomplete="new-password" minlength="8" maxlength="72" required></label><button>Set new password</button></form>
+<button id="play" disabled>Loading...</button>
+<p id="note" role="status"></p>
+<div id="account">
+  <p id="who"></p>
+  <button id="showLogin">Log in or sign up to save online</button>
+  <button id="logout" hidden>Log out</button>
+  <form id="login" hidden>
+    <label>Email<input id="email" type="email" autocomplete="email" maxlength="200" required></label>
+    <label>Password (8 characters or more)<input id="password" type="password" autocomplete="current-password" minlength="8" maxlength="72" required></label>
+    <div class="pair"><button>Log in</button><button id="signup" type="button">Create account</button></div>
+    <div class="pair"><button id="forgot" type="button">Forgot password</button><button id="closeLogin" type="button">Back</button></div>
+  </form>
+</div></div>
+<section id="moved" role="alertdialog" aria-labelledby="movedTitle" hidden><h2 id="movedTitle">Playing somewhere else</h2><p>Your hero was opened or changed on another device or tab, so this one has stopped saving.</p><button id="reload">Load the latest hero</button></section>
 <script type="module" src="/src/client/main.ts"></script>
 </body>
 </html>

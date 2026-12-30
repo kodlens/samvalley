@@ -6,7 +6,7 @@ export const SHOP = {
   /** Buying gear costs this many times what the shop pays for it. */
   markup: 5,
   /** How much each class (Plain to Epic) multiplies the price. */
-  quality: [1, 2.5, 7, 25],
+  quality: [1, 2.5, 4, 7, 25],
 };
 /** What the shop pays you for an item. */
 export const sellPrice = (i: Item) => Math.round((4 + baseOf(i).level * 4) * SHOP.quality[i.quality]);

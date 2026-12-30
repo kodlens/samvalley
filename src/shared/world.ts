@@ -1,9 +1,10 @@
 import { HERO, MONSTERS, MONSTER_AI, PACKS, type MonsterKind, type Pack, type Stat } from './data';
 import { CAMP, COUNTER, START, buildMap, canStep, findPath, lineClear, type GameMap, type Point } from './map';
 import { GEM_RULES, addGems, countGems, gemGrade, gemKind, nextGem, rollGem, type GemId, type GemKind, type Pouch } from './gems';
-import { LOOT, baseOf, rollItem, type Gear, type Item, type Slot } from './items';
+import { BASES, LOOT, baseOf, rollItem, type Gear, type Item, type Slot } from './items';
 import { gainXp, heroTotals, monsterStats, rollDamage, xpFor, type Rng, type Stats } from './rules';
 import type { Save } from './save';
+import { TOOLS, TOOL_RULES, addTools, chiselFor, countTools, nextLevel, rollTool, type ToolBox, type ToolId } from './tools';
 import { SHOP, buyPrice, sellPrice, stock } from './shop';
 
 /**
@@ -13,12 +14,12 @@ import { SHOP, buyPrice, sellPrice, stock } from './shop';
 export interface Hero extends Point {
   level: number; xp: number; points: number; stats: Stats; hp: number;
   path: Point[]; target: number | null; attackIn: number; spinIn: number; sinceHurt: number; deadFor: number;
-  gold: number; bag: Item[]; gear: Gear; pouch: Pouch; pick: number | null; tonics: number; tonicIn: number;
+  gold: number; bag: Item[]; gear: Gear; pouch: Pouch; tools: ToolBox; pick: number | null; tonics: number; tonicIn: number;
 }
 /** A burning ember on its way down. Whoever still stands in the circle when it lands gets hurt. */
 export interface Ember extends Point { radius: number; left: number; wait: number; damage: number; from: number }
-/** Something lying on the ground: an item, a gem or some gold. */
-export interface Drop extends Point { id: number; item: Item | null; gem: GemId | null; gold: number; left: number }
+/** Something lying on the ground: an item, a gem, a tool or some gold. */
+export interface Drop extends Point { id: number; item: Item | null; gem: GemId | null; tool: ToolId | null; gold: number; left: number }
 export interface Monster extends Point {
   id: number; kind: MonsterKind; level: number; hp: number; maxHp: number; home: Point; pack: Pack;
   mode: 'idle' | 'chase' | 'return' | 'dead'; wait: number; goal: Point | null; path: Point[]; replan: number;
@@ -32,7 +33,7 @@ export type GameEvent =
   | { type: 'swing'; at: Point } | { type: 'spin' }
   | { type: 'hit'; id: number; amount: number; crit: boolean } | { type: 'kill'; id: number; xp: number }
   | { type: 'hurt'; amount: number; id: number } | { type: 'level'; level: number } | { type: 'death' } | { type: 'respawn' }
-  | { type: 'took'; item: Item | null; gem: GemId | null; gold: number } | { type: 'full' }
+  | { type: 'took'; item: Item | null; gem: GemId | null; tool: ToolId | null; gold: number } | { type: 'full' }
   | { type: 'wake'; id: number } | { type: 'slip'; id: number } | { type: 'aim'; id: number } | { type: 'throw'; id: number } | { type: 'land'; at: Point; radius: number } | { type: 'drink' };
 
 const gap = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -55,7 +56,7 @@ export class World {
   constructor(private rng: Rng = Math.random, save: Save | null = null) {
     const stats: Stats = save ? { ...save.stats } : { strength: HERO.startStat, agility: HERO.startStat, vitality: HERO.startStat };
     this.made = save?.made ?? 0; this.dry = save?.dry ?? 0; this.gemDry = save?.gemDry ?? 0;
-    this.hero = { ...START, level: save?.level ?? 1, xp: save?.xp ?? 0, points: save?.points ?? 0, stats, hp: 1, gold: save?.gold ?? 0, bag: [...(save?.bag ?? [])], gear: { ...save?.gear }, pouch: { ...save?.pouch }, pick: null, tonics: save?.tonics ?? HERO.tonic.start, tonicIn: 0, path: [], target: null, attackIn: 0, spinIn: 0, sinceHurt: 99, deadFor: 0 };
+    this.hero = { ...START, level: save?.level ?? 1, xp: save?.xp ?? 0, points: save?.points ?? 0, stats, hp: 1, gold: save?.gold ?? 0, bag: [...(save?.bag ?? [])], gear: { ...save?.gear }, pouch: { ...save?.pouch }, tools: { ...save?.tools }, pick: null, tonics: save?.tonics ?? HERO.tonic.start, tonicIn: 0, path: [], target: null, attackIn: 0, spinIn: 0, sinceHurt: 99, deadFor: 0 };
     this.hero.hp = this.maxHp;
     for (const pack of PACKS) for (let i = 0; i < pack.count; i++) {
       const s = monsterStats(pack.kind, pack.level), at = this.spot(pack);
@@ -115,6 +116,16 @@ export class World {
     addGems(p, gem, -GEM_RULES.combine); addGems(p, next, 1);
     return true;
   }
+  /** Cut one more socket into an item: an Iron Chisel makes the first, a Golden Chisel the second. */
+  chisel(itemId: string): boolean {
+    const h = this.hero, item = this.owned(itemId), tool = item && chiselFor(item); if (!this.alive || !item || !tool || countTools(h.tools, tool) < 1) return false;
+    addTools(h.tools, tool, -1); item.sockets++; return true;
+  }
+  /** Use Forge Stones to turn an item into the next level of its kind. The hero must be able to wear the result. */
+  forge(itemId: string): boolean {
+    const h = this.hero, item = this.owned(itemId), next = item && nextLevel(item); if (!this.alive || !item || !next || BASES[next.base].level > h.level || countTools(h.tools, 'forge') < next.stones) return false;
+    this.keepShare(() => { addTools(h.tools, 'forge', -next.stones); item.base = next.base; }); return true;
+  }
   /** Drink a herb tonic. */
   drink(): boolean {
     const h = this.hero; if (!this.alive || h.tonics < 1 || h.tonicIn > 0 || h.hp >= this.maxHp) return false;
@@ -127,6 +138,8 @@ export class World {
   private pay(cost: number) { if (!this.atShop || this.hero.gold < cost) return false; this.hero.gold -= cost; return true; }
   buyTonic(): boolean { if (this.hero.tonics >= HERO.tonic.most || !this.pay(SHOP.tonic)) return false; this.hero.tonics++; return true; }
   buyGem(kind: GemKind): boolean { if (!this.pay(SHOP.gem)) return false; addGems(this.hero.pouch, `${kind}0`, 1); return true; }
+  /** Tools with no price are never for sale. */
+  buyTool(id: ToolId): boolean { if (!TOOLS[id].price || !this.pay(TOOLS[id].price)) return false; addTools(this.hero.tools, id, 1); return true; }
   /** `id` is one of the items the shop shows for the hero's level. */
   buyGear(id: string): boolean {
     const h = this.hero, item = stock(h.level).find(i => i.id === id); if (!item || h.bag.length >= LOOT.bagSize || !this.pay(buyPrice(item))) return false;
@@ -141,7 +154,7 @@ export class World {
   sellPlain(): number { return this.hero.bag.filter(i => i.quality === 0).reduce((n, i) => n + this.sell(i.id), 0); }
   toSave(): Save {
     const h = this.hero;
-    return { version: 1, level: h.level, xp: h.xp, points: h.points, stats: { ...h.stats }, gold: h.gold, bag: structuredClone(h.bag), gear: structuredClone(h.gear), made: this.made, dry: this.dry, pouch: { ...h.pouch }, gemDry: this.gemDry, tonics: h.tonics };
+    return { version: 2, level: h.level, xp: h.xp, points: h.points, stats: { ...h.stats }, gold: h.gold, bag: structuredClone(h.bag), gear: structuredClone(h.gear), made: this.made, dry: this.dry, pouch: { ...h.pouch }, gemDry: this.gemDry, tonics: h.tonics, tools: { ...h.tools } };
   }
   spend(stat: Stat) {
     const h = this.hero; if (h.points < 1 || !this.alive) return;
@@ -187,32 +200,33 @@ export class World {
   }
 
   /* ---- Loot ---- */
-  private place(at: Point, what: { item?: Item; gem?: GemId; gold?: number }) {
+  private place(at: Point, what: { item?: Item; gem?: GemId; tool?: ToolId; gold?: number }) {
     let p: Point = { x: at.x, y: at.y };
     for (let i = 0; i < 10; i++) { const a = this.rng() * Math.PI * 2, q = { x: at.x + Math.cos(a) * 0.7, y: at.y + Math.sin(a) * 0.7 }; if (lineClear(this.map, at, q, 0.1)) { p = q; break; } }
-    this.drops.push({ ...p, id: this.dropId++, item: what.item ?? null, gem: what.gem ?? null, gold: what.gold ?? 0, left: LOOT.lifetime });
+    this.drops.push({ ...p, id: this.dropId++, item: what.item ?? null, gem: what.gem ?? null, tool: what.tool ?? null, gold: what.gold ?? 0, left: LOOT.lifetime });
   }
   private rollLoot(m: Monster) {
     const prize = MONSTERS[m.kind].prize;
     if (prize) {
       for (let i = 0; i < prize.items; i++) this.place(m, { item: rollItem(`i${++this.made}`, m.level, this.rng, prize.atLeast) });
-      this.place(m, { gem: `${gemKind(rollGem(this.rng))}${prize.gemGrade}` }); this.place(m, { gold: prize.gold }); this.dry = this.gemDry = 0; return;
+      this.place(m, { gem: `${gemKind(rollGem(this.rng))}${prize.gemGrade}` }); this.place(m, { gold: prize.gold }); if (this.rng() < 0.5) this.place(m, { tool: prize.tool }); this.dry = this.gemDry = 0; return;
     }
     if (this.rng() < LOOT.gearChance || this.dry >= LOOT.luckyAfter) { this.dry = 0; this.place(m, { item: rollItem(`i${++this.made}`, m.level, this.rng) }); } else this.dry++;
     if (this.rng() < GEM_RULES.dropChance || this.gemDry >= GEM_RULES.luckyAfter) { this.gemDry = 0; this.place(m, { gem: rollGem(this.rng) }); } else this.gemDry++;
+    if (this.rng() < TOOL_RULES.dropChance) this.place(m, { tool: rollTool(this.rng) });
     if (this.rng() < LOOT.goldChance) this.place(m, { gold: LOOT.gold + Math.floor(this.rng() * LOOT.goldPerLevel * (m.level + 1)) });
   }
   private stepDrops(dt: number) {
     const h = this.hero; let taken = -1;
     for (const d of this.drops) {
       d.left -= dt; if (!this.alive) continue;
-      if (!d.item) { if (gap(d, h) < LOOT.goldReach && lineClear(this.map, h, d, 0)) { h.gold += d.gold; if (d.gem) addGems(h.pouch, d.gem, 1); d.left = 0; this.events.push({ type: 'took', item: null, gem: d.gem, gold: d.gold }); } continue; }
+      if (!d.item) { if (gap(d, h) < LOOT.goldReach && lineClear(this.map, h, d, 0)) { h.gold += d.gold; if (d.gem) addGems(h.pouch, d.gem, 1); if (d.tool) addTools(h.tools, d.tool, 1); d.left = 0; this.events.push({ type: 'took', item: null, gem: d.gem, tool: d.tool, gold: d.gold }); } continue; }
       if (h.pick === d.id && gap(d, h) < LOOT.reach) taken = d.id;
     }
     if (taken >= 0) {
       const d = this.drops.find(v => v.id === taken)!; h.pick = null; h.path = [];
       if (h.bag.length >= LOOT.bagSize) this.events.push({ type: 'full' });
-      else { h.bag.push(d.item!); d.left = 0; this.events.push({ type: 'took', item: d.item, gem: null, gold: 0 }); }
+      else { h.bag.push(d.item!); d.left = 0; this.events.push({ type: 'took', item: d.item, gem: null, tool: null, gold: 0 }); }
     }
     this.drops = this.drops.filter(d => d.left > 0);
     if (h.pick !== null && (!h.path.length || !this.drops.some(d => d.id === h.pick))) h.pick = null;
