@@ -1,6 +1,6 @@
 import { GEMS, GEM_IDS, GEM_KINDS, GEM_RULES, GRADES, countGems, gemEffect, gemGrade, gemKind, gemName, nextGem, type GemId } from '../shared/gems';
-import { BASES, LOOT, QUALITY, SLOTS, baseOf, itemBonus, itemName, noBonus, type Bonus, type Item, type Slot } from '../shared/items';
-import { TOOLS, TOOL_IDS, chiselFor, countTools, nextLevel, type ToolId } from '../shared/tools';
+import { BASES, LOOT, PLUS, QUALITY, SLOTS, baseOf, itemBonus, itemName, noBonus, plusOf, type Bonus, type Item, type Slot } from '../shared/items';
+import { TOOLS, TOOL_IDS, chiselFor, countTools, nextLevel, nextPlus, type ToolId } from '../shared/tools';
 import type { World } from '../shared/world';
 import { gemUrl, iconUrl, toolUrl } from './icons';
 import { play } from './sound';
@@ -42,6 +42,7 @@ function cell(b: HTMLElement, item: Item | undefined, label: string) {
   b.style.setProperty('--q', item ? QUALITY[item.quality].color : 'transparent'); if (item) b.dataset.q = `${item.quality}`; else delete b.dataset.q; b.setAttribute('aria-label', name); b.title = name;
   if (!item) { if (label !== 'Empty') b.textContent = label; return; }
   b.append(picture(iconUrl(baseOf(item).slot, baseOf(item).tier)));
+  if (plusOf(item)) { const p = line(`+${plusOf(item)}`, 'span'); p.className = 'plus'; b.append(p); }
   if (item.sockets) { const s = document.createElement('span'); s.className = 'sockets'; for (let k = 0; k < item.sockets; k++) { const d = document.createElement('i'), g = item.gems[k]; if (g) d.style.background = GEMS[gemKind(g)].color; s.append(d); } b.append(s); }
 }
 
@@ -78,7 +79,8 @@ function itemDetail(item: Item, worn: boolean): HTMLElement[] {
     const have = countTools(h.tools, tool), b = button('', () => did(act(), () => play('forge')), !world.alive || off || have < need), t = line(label, 'span'); b.id = id;
     t.append(line(note || `Uses ${need} ${TOOLS[tool].name}${need > 1 ? 's' : ''}. You have ${have}`, 'small')); b.append(picture(toolUrl(tool)), t); improve.append(b);
   };
-  const cut = chiselFor(item), next = nextLevel(item);
+  const cut = chiselFor(item), next = nextLevel(item), more = nextPlus(item);
+  if (more) offer('strengthen', 'plus', more.stones, `Strengthen to +${more.plus}`, '', false, () => world.strengthen(item.id)); else improve.append(line(`+${PLUS.most} is the highest there is.`));
   if (cut) offer('chisel', cut, 1, item.sockets ? 'Add a second socket' : 'Add a socket', '', false, () => world.chisel(item.id));
   if (next) { const to = BASES[next.base]; offer('forge', 'forge', next.stones, `Upgrade to ${to.name}, level ${to.level}`, to.level > h.level ? `You must reach level ${to.level} first` : '', to.level > h.level, () => world.forge(item.id)); }
   else improve.append(line('This is the highest item level for now.'));

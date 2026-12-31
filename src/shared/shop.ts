@@ -1,15 +1,18 @@
 import { BASES, SLOTS, baseOf, type BaseId, type Item } from './items';
+import { plusSpent } from './tools';
 
 /** Everything the town shop buys and sells. Change the prices here. */
 export const SHOP = {
   tonic: 20, gem: 150,
+  /** Paid back for each Plus Stone used on gear you sell. */
+  plusBack: 50,
   /** Buying gear costs this many times what the shop pays for it. */
   markup: 5,
   /** How much each class (Plain to Epic) multiplies the price. */
   quality: [1, 2.5, 4, 7, 25],
 };
 /** What the shop pays you for an item. */
-export const sellPrice = (i: Item) => Math.round((4 + baseOf(i).level * 4) * SHOP.quality[i.quality]);
+export const sellPrice = (i: Item) => Math.round((4 + baseOf(i).level * 4) * SHOP.quality[i.quality]) + plusSpent(i) * SHOP.plusBack;
 export const buyPrice = (i: Item) => sellPrice(i) * SHOP.markup;
 /** For each slot, the best gear a hero of this level can wear: a Plain one, and a Refined one with a socket. */
 export function stock(level: number): Item[] {

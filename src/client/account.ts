@@ -27,8 +27,8 @@ async function busy(message: string, act: () => Promise<void>) {
 }
 function pick<T>(question: string, options: { label: string; value: T }[]): Promise<T> {
   return new Promise(done => {
-    $('question').textContent = question; $('answers').replaceChildren(...options.map((o, k) => { const b = document.createElement('button'); b.id = `answer-${k}`; b.textContent = o.label; b.addEventListener('click', () => { show('choice', false); show('play', true); show('account', true); done(o.value); }); return b; }));
-    show('choice', true); show('play', false); show('account', false);
+    $('question').textContent = question; $('answers').replaceChildren(...options.map((o, k) => { const b = document.createElement('button'); b.id = `answer-${k}`; b.textContent = o.label; b.addEventListener('click', () => { show('choice', false); show('play', true); show('account', true); show('tips', true); done(o.value); }); return b; }));
+    show('choice', true); show('tips', false); show('play', false); show('account', false);
   });
 }
 const about = (s: Save) => `level ${s.level}, ${s.gold} gold`;
@@ -71,6 +71,7 @@ export async function openHero(): Promise<Save | null> {
     try { if (lost) throw error; row = await remote.read(); } catch (e) {
       console.warn('Could not read the cloud hero:', (e as Error).message);
       if (copy) { say('You are offline. Your progress is kept here and saved to your account later.'); return playAs(user.id, remote, copy.save, copy.revision, true); }
+      say('');
       if (await pick('Could not reach your account, so your hero cannot be opened right now.', [{ label: 'Try again', value: true }, { label: 'Play as a guest for now', value: false }])) { if (lost) { location.reload(); return new Promise(() => {}); } continue; }
       say('Playing as a guest. This hero stays in this browser.'); return guestHero();
     }

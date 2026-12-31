@@ -98,6 +98,11 @@ export function paintTool(c: Ctx, id: ToolId) {
     for (const [col, w] of [['#c43f1c', 6], ['#ff8f3a', 3.6], ['#ffe08a', 1.4]] as const) { stroke(c, col, w, [28, 12, 23, 22, 30, 28, 25, 38]); stroke(c, col, w * 0.8, [23, 22, 14, 27]); stroke(c, col, w * 0.8, [30, 28, 37, 26]); }
     return;
   }
+  if (id === 'plus') {
+    shape(c, '#2a1c17', [24, 2, 41, 13, 41, 35, 24, 46, 7, 35, 7, 13]); shape(c, '#1f8f86', [24, 5, 38, 15, 38, 33, 24, 43, 10, 33, 10, 15]); shape(c, '#46c9b8', [24, 5, 38, 15, 24, 24, 10, 33, 10, 15]); shape(c, '#a8f5e6', [24, 5, 24, 11, 14, 17, 10, 15]);
+    for (const [col, w] of [['#0f4a48', 9], ['#ffffff', 5]] as const) { stroke(c, col, w, [24, 15, 24, 33]); stroke(c, col, w, [15, 24, 33, 24]); }
+    return;
+  }
   const [lit, mid, dark] = id === 'goldChisel' ? ['#fff0a8', '#f2bd35', '#a87414'] : ['#eef5f7', '#a9bcc7', '#647783'];
   c.save(); c.translate(24, 24); c.rotate(0.72);
   shape(c, '#2a1c17', [-8, -24, 8, -24, 8, -4, 9, 14, 0, 25, -9, 14, -8, -4]); shape(c, '#8a5230', [-6, -22, 6, -22, 5, -5, -5, -5]); shape(c, '#b9784a', [-6, -22, -1, -22, -1, -5, -5, -5]);

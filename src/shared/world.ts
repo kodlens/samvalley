@@ -1,10 +1,10 @@
 import { HERO, MONSTERS, MONSTER_AI, PACKS, type MonsterKind, type Pack, type Stat } from './data';
 import { CAMP, COUNTER, START, buildMap, canStep, findPath, lineClear, type GameMap, type Point } from './map';
 import { GEM_RULES, addGems, countGems, gemGrade, gemKind, nextGem, rollGem, type GemId, type GemKind, type Pouch } from './gems';
-import { BASES, LOOT, baseOf, rollItem, type Gear, type Item, type Slot } from './items';
+import { BASES, LOOT, baseOf, plusOf, rollItem, type Gear, type Item, type Slot } from './items';
 import { gainXp, heroTotals, monsterStats, rollDamage, xpFor, type Rng, type Stats } from './rules';
 import type { Save } from './save';
-import { TOOLS, TOOL_RULES, addTools, chiselFor, countTools, nextLevel, rollTool, type ToolBox, type ToolId } from './tools';
+import { TOOLS, TOOL_RULES, addTools, chiselFor, countTools, nextLevel, nextPlus, rollTool, type ToolBox, type ToolId } from './tools';
 import { SHOP, buyPrice, sellPrice, stock } from './shop';
 
 /**
@@ -126,6 +126,11 @@ export class World {
     const h = this.hero, item = this.owned(itemId), next = item && nextLevel(item); if (!this.alive || !item || !next || BASES[next.base].level > h.level || countTools(h.tools, 'forge') < next.stones) return false;
     this.keepShare(() => { addTools(h.tools, 'forge', -next.stones); item.base = next.base; }); return true;
   }
+  /** Use Plus Stones to raise an item by one +. */
+  strengthen(itemId: string): boolean {
+    const h = this.hero, item = this.owned(itemId), next = item && nextPlus(item); if (!this.alive || !item || !next || countTools(h.tools, 'plus') < next.stones) return false;
+    this.keepShare(() => { addTools(h.tools, 'plus', -next.stones); item.plus = next.plus; }); return true;
+  }
   /** Drink a herb tonic. */
   drink(): boolean {
     const h = this.hero; if (!this.alive || h.tonics < 1 || h.tonicIn > 0 || h.hp >= this.maxHp) return false;
@@ -151,10 +156,12 @@ export class World {
     const [item] = h.bag.splice(at, 1), gold = sellPrice(item); for (const g of item.gems) addGems(h.pouch, g, 1);
     h.gold += gold; return gold;
   }
-  sellPlain(): number { return this.hero.bag.filter(i => i.quality === 0).reduce((n, i) => n + this.sell(i.id), 0); }
+  /** Plain gear worth nothing special: anything with a + is left out, so it is never sold by accident. */
+  get plainGear() { return this.hero.bag.filter(i => i.quality === 0 && !plusOf(i)); }
+  sellPlain(): number { return this.plainGear.reduce((n, i) => n + this.sell(i.id), 0); }
   toSave(): Save {
     const h = this.hero;
-    return { version: 2, level: h.level, xp: h.xp, points: h.points, stats: { ...h.stats }, gold: h.gold, bag: structuredClone(h.bag), gear: structuredClone(h.gear), made: this.made, dry: this.dry, pouch: { ...h.pouch }, gemDry: this.gemDry, tonics: h.tonics, tools: { ...h.tools } };
+    return { version: 3, level: h.level, xp: h.xp, points: h.points, stats: { ...h.stats }, gold: h.gold, bag: structuredClone(h.bag), gear: structuredClone(h.gear), made: this.made, dry: this.dry, pouch: { ...h.pouch }, gemDry: this.gemDry, tonics: h.tonics, tools: { ...h.tools } };
   }
   spend(stat: Stat) {
     const h = this.hero; if (h.points < 1 || !this.alive) return;

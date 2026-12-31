@@ -55,6 +55,7 @@ export function setupUi(world: World, returning: boolean, fx: SwordFx) {
   const press = (id: string, f: () => void) => $(id).addEventListener('click', e => { (e.currentTarget as HTMLElement).blur(); f(); });
   press('spin', () => { if (playing()) world.spin(); }); press('tonic', () => { if (playing()) drink(); }); press('openStats', stats); press('openBag', bag);
   press('restart', () => { $('sure').hidden = false; $('restart').hidden = true; }); press('keep', () => { $('sure').hidden = true; $('restart').hidden = false; }); press('erase', () => void startOver().then(ok => { if (!ok) log('Could not reach your account, so nothing was erased.', '#ff9d8a'); }));
+  for (const b of document.querySelectorAll('.close')) b.addEventListener('click', () => { b.closest('section')!.hidden = true; play('click'); });
   press('openAccount', () => { $('stats').hidden = true; $('play').textContent = 'Keep playing'; $('help').hidden = false; }); press('reload', () => location.reload()); press('sound', () => toggle('sounds')); press('mute', mute);
   press('play', () => { $('help').hidden = true; startSound(); if ($('play').textContent !== 'Keep playing') banner('The Rice Terraces'); });
   window.addEventListener('keydown', e => {

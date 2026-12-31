@@ -44,7 +44,7 @@ export function updateShop() {
     list.push(head('Gems'));
     for (const k of GEM_KINDS) { const g: GemId = `${k}0`; list.push(row(`buy-${g}`, gemUrl(g), gemName(g), '#f7e8c9', `${gemEffect(g)}. You have ${countGems(h.pouch, g)}`, `${SHOP.gem}`, h.gold < SHOP.gem, () => world.buyGem(k))); }
   } else {
-    const plain = h.bag.filter(i => i.quality === 0), sum = plain.reduce((n, i) => n + sellPrice(i), 0);
+    const plain = world.plainGear, sum = plain.reduce((n, i) => n + sellPrice(i), 0);
     if (plain.length > 1) { const b = document.createElement('button'); b.id = 'sellPlain'; b.textContent = `Sell all ${plain.length} Plain items for ${sum} gold`; b.addEventListener('click', () => { if (world.sellPlain()) { play('coin'); changed(); } drawn = ''; }); list.push(b); }
     for (const i of h.bag) list.push(row(`sell-${i.id}`, iconUrl(baseOf(i).slot, baseOf(i).tier), itemName(i), QUALITY[i.quality].color, about(i) + (i.gems.length ? '. You keep its gems' : ''), `${sellPrice(i)}`, false, () => world.sell(i.id) > 0, i.quality));
     if (!h.bag.length) { const p = document.createElement('p'); p.textContent = 'Your bag is empty. Gear you wear is not listed here.'; list.push(p); }

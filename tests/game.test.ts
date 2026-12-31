@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { HERO, LEVEL_CAP, MONSTERS, PACKS, XP_TO_NEXT } from '../src/shared/data';
 import { COUNTER, ELDER, FOREST, GROVE, START, buildMap, findPath, zoneOf } from '../src/shared/map';
 import { GEM_RULES, addGems, countGems, gemEffect, gemName, nextGem, type GemId } from '../src/shared/gems';
-import { BASES, LOOT, QUALITY, SLOTS, TIERS, itemBonus, rollItem, type BaseId, type Item } from '../src/shared/items';
+import { BASES, LOOT, PLUS, QUALITY, SLOTS, TIERS, itemBonus, itemName, rollItem, type BaseId, type Item } from '../src/shared/items';
 import { lookOf } from '../src/client/look';
 import { SWORDS, grip, swingAt } from '../src/client/hero';
 import { SHOP, buyPrice, sellPrice, stock } from '../src/shared/shop';
@@ -10,7 +10,7 @@ import { readSave } from '../src/shared/save';
 import { gainXp, heroMaxHealth, rollDamage, xpFor } from '../src/shared/rules';
 import { seeded } from './play';
 import { ROUND, TUNES, barOf, barTime, type Mood } from '../src/client/music';
-import { TOOLS, TOOL_IDS, TOOL_RULES, nextLevel, rollTool } from '../src/shared/tools';
+import { TOOLS, TOOL_IDS, TOOL_RULES, nextLevel, nextPlus, plusSpent, rollTool } from '../src/shared/tools';
 import { World, inCamp } from '../src/shared/world';
 
 
@@ -259,7 +259,7 @@ describe('saves from before the Unique class', () => {
   it('keep every item in the class it had', () => {
     const s = readSave(old(0, 1, 2, 3))!; expect(s.bag.map(i => QUALITY[i.quality].name)).toEqual(['Plain', 'Refined', 'Elite', 'Epic']); expect(QUALITY[s.gear.weapon!.quality].name).toBe('Epic');
   });
-  it('are converted only once', () => { const s = readSave(old(0, 1, 2, 3))!; expect(s.version).toBe(2); expect(readSave(JSON.stringify(s))).toEqual(s); });
+  it('are converted only once', () => { const s = readSave(old(0, 1, 2, 3))!; expect(s.version).toBe(3); expect(readSave(JSON.stringify(s))).toEqual(s); });
   it('still refuse classes that did not exist', () => expect(readSave(old(4))).toBeNull());
 });
 
@@ -279,7 +279,28 @@ describe('tools', () => {
   it('sells chisels and stones, but never the Golden Chisel', () => { const { w, h } = setup(); h.gold = 1000; expect(w.buyTool('forge')).toBe(false); Object.assign(h, COUNTER); expect(w.buyTool('chisel')).toBe(true); expect(w.buyTool('forge')).toBe(true); expect(w.buyTool('goldChisel')).toBe(false); expect(h.gold).toBe(1000 - TOOLS.chisel.price - TOOLS.forge.price); expect(h.tools).toEqual({ chisel: 1, forge: 1 }); });
   it('never turns shop stones into a profit', () => { for (const base of Object.keys(BASES) as BaseId[]) { const i: Item = { id: 'x', base, quality: 4, roll: 1, sockets: 0, gems: [] }, up = nextLevel(i); if (up) expect(sellPrice({ ...i, base: up.base }) - sellPrice(i)).toBeLessThan(TOOLS.forge.price * up.stones); } });
   it('saves tools, and lets older saves start with none', () => { const { w, h } = setup(1); h.tools = { chisel: 2, forge: 1 }; const s = w.toSave(); expect(readSave(JSON.stringify(s))?.tools).toEqual({ chisel: 2, forge: 1 }); expect(readSave(JSON.stringify({ ...s, tools: undefined }))?.tools).toEqual({}); for (const tools of [{ hammer: 1 }, { forge: -1 }, { forge: 0.5 }]) expect(readSave(JSON.stringify({ ...s, tools }))).toBeNull(); });
-  it('drops every tool, the Golden Chisel least', () => { const rng = seeded(4), n = { chisel: 0, goldChisel: 0, forge: 0 }; for (let k = 0; k < 20000; k++) n[rollTool(rng)]++; for (const k of TOOL_IDS) expect(n[k] / 200).toBeCloseTo(TOOLS[k].weight, -0.5); });
+  it('drops every tool, the Golden Chisel least', () => { const rng = seeded(4), n = { chisel: 0, goldChisel: 0, forge: 0, plus: 0 }, all = TOOL_IDS.reduce((a, k) => a + TOOLS[k].weight, 0); for (let k = 0; k < 20000; k++) n[rollTool(rng)]++; for (const k of TOOL_IDS) expect(n[k] / 200).toBeCloseTo(TOOLS[k].weight / all * 100, -0.5); });
+});
+
+describe('plus stones', () => {
+  const setup = () => { const w = new World(seeded(2)), i: Item = { id: 'a', base: 'wovenVest', quality: 1, roll: 1, sockets: 1, gems: ['earth0'] }; w.hero.level = 5; w.hero.bag.push(i); return { w, i, h: w.hero }; };
+  it('go from +1 to +9 and no further, using the stones they say', () => {
+    const { w, i, h } = setup(); h.tools = { plus: 18 }; expect(TOOL_RULES.plusStones).toHaveLength(PLUS.most);
+    for (let k = 1; k <= PLUS.most; k++) { expect(w.strengthen('a')).toBe(true); expect(i.plus).toBe(k); }
+    expect(h.tools).toEqual({}); expect(plusSpent(i)).toBe(18); h.tools = { plus: 9 }; expect(nextPlus(i)).toBeNull(); expect(w.strengthen('a')).toBe(false); expect(h.tools).toEqual({ plus: 9 });
+  });
+  it('need enough stones, a real item and a living hero', () => { const { w, i, h } = setup(); expect(w.strengthen('a')).toBe(false); i.plus = 3; h.tools = { plus: 1 }; expect(w.strengthen('a')).toBe(false); expect(i.plus).toBe(3); h.tools = { plus: 2 }; expect(w.strengthen('nothing')).toBe(false); h.hp = 0; expect(w.strengthen('a')).toBe(false); expect(h.tools).toEqual({ plus: 2 }); });
+  it('make every kind of gear stronger, and worn gear counts at once', () => {
+    for (const base of ['emberbrand', 'emberPlate', 'emberRing', 'emberBoots'] as BaseId[]) { const i: Item = { id: 'x', base, quality: 2, roll: 1, sockets: 0, gems: [] }, a = itemBonus(i), b = itemBonus({ ...i, plus: 5 }); for (const k of ['attack', 'defense', 'crit', 'move'] as const) expect(b[k]).toBeCloseTo(a[k] * 1.4); }
+    const { w, h } = setup(); w.equip('a'); h.tools = { plus: 1 }; h.hp = w.maxHp / 2; const d = w.totals.defense; expect(w.strengthen('a')).toBe(true); expect(w.totals.defense).toBeCloseTo(d * 1.08); expect(h.hp).toBeCloseTo(w.maxHp / 2);
+  });
+  it('show in the name, and stay when the gear is forged', () => { const { w, i, h } = setup(); expect(itemName(i)).toBe('Refined Chain Hauberk'); i.plus = 4; h.tools = { forge: 1 }; expect(w.forge('a')).toBe(true); expect(itemName(i)).toBe('Refined Steel Plate +4'); expect(i.gems).toEqual(['earth0']); });
+  it('are saved, and older saves start with none', () => {
+    const { w, i, h } = setup(); h.level = 1; expect(readSave(JSON.stringify({ ...w.toSave(), version: 2 }))).toEqual({ ...w.toSave(), version: 3 }); i.plus = 7; const s = w.toSave(); expect(readSave(JSON.stringify(s))?.bag[0].plus).toBe(7);
+    for (const plus of [-1, 10, 1.5, '3']) expect(readSave(JSON.stringify({ ...s, bag: [{ ...i, plus }] }))).toBeNull(); expect(readSave(JSON.stringify({ ...s, version: 4 }))).toBeNull();
+  });
+  it('are for sale, but never turn a profit', () => { const { w, i, h } = setup(); h.gold = 200; Object.assign(h, COUNTER); expect(w.buyTool('plus')).toBe(true); expect(h.gold).toBe(0); const before = sellPrice(i); w.strengthen('a'); expect(sellPrice(i) - before).toBe(50); expect(sellPrice(i) - before).toBeLessThan(TOOLS.plus.price); });
+  it('protect Plain gear from being sold in bulk', () => { const { w, i, h } = setup(); i.quality = 0; i.plus = 1; h.bag.push({ ...i, id: 'b', gems: [], plus: undefined }); Object.assign(h, COUNTER); w.sellPlain(); expect(h.bag).toEqual([i]); });
 });
 
 describe('gear levels', () => {

@@ -47,8 +47,8 @@ export type BaseId = keyof typeof BASES;
 /** How many levels of gear each slot has. */
 export const TIERS = Math.max(...Object.values(BASES).map(b => b.tier)) + 1;
 
-/** One actual item. `roll` is its luck (0.9 to 1.1); `sockets` is how many gems fit, `gems` the ones inside. */
-export interface Item { id: string; base: BaseId; quality: number; roll: number; sockets: number; gems: GemId[] }
+/** One actual item. `roll` is its luck (0.9 to 1.1); `sockets` is how many gems fit, `gems` the ones inside. `plus` is its + level, and missing means none. */
+export interface Item { id: string; base: BaseId; quality: number; roll: number; sockets: number; gems: GemId[]; plus?: number }
 export type Gear = Partial<Record<Slot, Item>>;
 
 export const LOOT = {
@@ -62,11 +62,15 @@ export const LOOT = {
   reach: 0.8, goldReach: 1.3,
 };
 
+/** Gear can be raised to +`most`. Each + makes everything the item gives this much stronger. */
+export const PLUS = { most: 9, each: 0.08 };
+export const plusOf = (i: Item) => i.plus ?? 0;
+
 export const baseOf = (i: Item): Base => BASES[i.base];
-export const itemName = (i: Item) => `${QUALITY[i.quality].name} ${baseOf(i).name}`;
+export const itemName = (i: Item) => `${QUALITY[i.quality].name} ${baseOf(i).name}${plusOf(i) ? ` +${plusOf(i)}` : ''}`;
 export const noBonus = (): Bonus => ({ attack: 0, defense: 0, health: 0, crit: 0, move: 0 });
 export function itemBonus(i: Item): Bonus {
-  const out = noBonus(), power = QUALITY[i.quality].power * i.roll, from = baseOf(i).bonus;
+  const out = noBonus(), power = QUALITY[i.quality].power * i.roll * (1 + PLUS.each * plusOf(i)), from = baseOf(i).bonus;
   for (const k of Object.keys(from) as (keyof Bonus)[]) out[k] = (from[k] ?? 0) * power;
   out.health = Math.round(out.health);
   return out;
