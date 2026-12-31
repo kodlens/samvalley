@@ -78,6 +78,8 @@ export interface MonsterInfo {
     gems: (0 | 1 | 2)[]; pure: number;
     /** Plus Stones, and what it also drops half the time. */
     stones: number; tool: ToolId;
+    /** Chance of a Quality Stone. */
+    rise: number;
     gold: number; respawn: number;
   };
 }
@@ -90,7 +92,7 @@ export const MONSTERS: Record<MonsterKind, MonsterInfo> = {
   alpha: {
     name: 'Baboy-ramo Alpha', blurb: 'The scarred leader of the herd',
     health: 150, healthPerLevel: 28, damage: 9, damagePerLevel: 2.5, xp: 120, xpPerLevel: 20,
-    speed: 3, range: 1.5, windup: 0.65, cooldown: 1.9, radius: 0.6, hurry: { after: 3, speed: 5.2, windup: 0.45, leap: 1.6 }, prize: { items: [2, 1], epic: 0.03, gems: [1, 0], pure: 0.03, stones: 1, tool: 'forge', gold: 80, respawn: 60 },
+    speed: 3, range: 1.5, windup: 0.65, cooldown: 1.9, radius: 0.6, hurry: { after: 3, speed: 5.2, windup: 0.45, leap: 1.6 }, prize: { items: [2, 1], epic: 0.03, gems: [1, 0], pure: 0.03, stones: 1, tool: 'forge', rise: 0.25, gold: 80, respawn: 60 },
   },
   sigbin: {
     name: 'Sigbin', blurb: 'It walks backwards, and it hunts in packs',
@@ -113,7 +115,7 @@ export const MONSTERS: Record<MonsterKind, MonsterInfo> = {
     health: 1200, healthPerLevel: 590, damage: 12, damagePerLevel: 7.1, xp: 900, xpPerLevel: 100,
     speed: 2.7, range: 2, windup: 0.75, cooldown: 2.2, radius: 0.9, sight: 5.5,
     hurry: { after: 4, speed: 5.4, windup: 0.45, leap: 2 }, embers: { count: 3, radius: 1.35, wait: 1.25, power: 1.5, every: 5.5, rage: 0.5 },
-    prize: { items: [3, 3, 3], epic: 0.4, gems: [1, 1, 1], pure: 0.25, stones: 3, tool: 'goldChisel', gold: 500, respawn: 120 },
+    prize: { items: [3, 3, 3], epic: 0.4, gems: [1, 1, 1], pure: 0.25, stones: 3, tool: 'goldChisel', rise: 1, gold: 500, respawn: 120 },
   },
 };
 export const MONSTER_AI = { sight: 4.5, leash: 11, callRadius: 3, respawn: 14 };

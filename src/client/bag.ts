@@ -1,7 +1,7 @@
 import { CLASSES } from '../shared/classes';
 import { GEMS, GEM_IDS, GEM_KINDS, GEM_RULES, GRADES, countGems, gemEffect, gemGrade, gemKind, gemName, nextGem, type GemId } from '../shared/gems';
 import { BASES, LOOT, PLUS, QUALITY, SLOTS, baseOf, fits, itemBonus, itemName, noBonus, plusOf, type Bonus, type Item, type Slot } from '../shared/items';
-import { TOOLS, TOOL_IDS, chiselFor, countTools, nextLevel, nextPlus, type ToolId } from '../shared/tools';
+import { TOOLS, TOOL_IDS, chiselFor, countTools, nextClass, nextLevel, nextPlus, type ToolId } from '../shared/tools';
 import type { World } from '../shared/world';
 import { artOf, gemUrl, iconUrl, toolUrl } from './icons';
 import { play } from './sound';
@@ -13,7 +13,8 @@ const show = (k: keyof Bonus, v: number) => k === 'crit' || k === 'move' ? `${(v
 
 /** What is chosen on screen. `socket` is the socket being changed on the chosen item. */
 const view = { tab: 'gear' as 'gear' | 'gems', item: null as string | null, socket: null as number | null, gem: null as GemId | null, tool: null as ToolId | null };
-let drawn = '', world: World, changed: () => void;
+/** The item that was just raised, so its name can shine once. */
+let risen = '', drawn = '', world: World, changed: () => void;
 
 const picture = (src: string) => { const i = document.createElement('img'); i.src = src; i.alt = ''; i.draggable = false; return i; };
 const button = (label: string, act: () => void, off = false) => { const b = document.createElement('button'); b.textContent = label; b.disabled = off; b.addEventListener('click', act); return b; };
@@ -50,6 +51,7 @@ function cell(b: HTMLElement, item: Item | undefined, label: string) {
 function itemDetail(item: Item, worn: boolean): HTMLElement[] {
   const h = world.hero, base = baseOf(item), other = worn ? undefined : h.gear[base.slot], mine = itemBonus(item), theirs = other ? itemBonus(other) : noBonus();
   const title = line(itemName(item), 'strong'); title.className = 'band'; title.style.setProperty('--q', QUALITY[item.quality].color);
+  if (risen === item.id) { title.classList.add('risen'); risen = ''; }
   const stats = document.createElement('ul');
   for (const k of Object.keys(LABEL) as (keyof Bonus)[]) {
     if (!mine[k] && !theirs[k]) continue;
@@ -76,12 +78,15 @@ function itemDetail(item: Item, worn: boolean): HTMLElement[] {
     }
   }
   const improve = document.createElement('div'); improve.className = 'improve'; out.push(improve);
-  const offer = (id: string, tool: ToolId, need: number, label: string, note: string, off: boolean, act: () => boolean) => {
-    const have = countTools(h.tools, tool), b = button('', () => did(act(), () => play('forge')), !world.alive || off || have < need), t = line(label, 'span'); b.id = id;
+  const offer = (id: string, tool: ToolId, need: number, label: string, note: string, off: boolean, act: () => boolean, sound: () => void = () => play('forge')) => {
+    const have = countTools(h.tools, tool), b = button('', () => did(act(), sound), !world.alive || off || have < need), t = line(label, 'span'); b.id = id;
+    if (id === 'raise') { const q = QUALITY[item.quality + 1], chip = line(q.name, 'span'); chip.className = 'chip'; chip.style.background = q.color; t.append(chip); }
     t.append(line(note || `Uses ${need} ${TOOLS[tool].name}${need > 1 ? 's' : ''}. You have ${have}`, 'small')); b.append(picture(toolUrl(tool)), t); improve.append(b);
   };
+  const up = nextClass(item);
   const cut = chiselFor(item), next = nextLevel(item), more = nextPlus(item);
   if (more) offer('strengthen', 'plus', more.stones, `Strengthen to +${more.plus}`, '', false, () => world.strengthen(item.id)); else improve.append(line(`+${PLUS.most} is the highest there is.`));
+  if (up) offer('raise', 'rise', up.stones, 'Raise to ', '', false, () => world.raise(item.id), () => { play('raise'); risen = item.id; }); else improve.append(line('Epic is the highest class.'));
   if (cut) offer('chisel', cut, 1, item.sockets ? 'Add a second socket' : 'Add a socket', '', false, () => world.chisel(item.id));
   if (next) { const to = BASES[next.base]; offer('forge', 'forge', next.stones, `Upgrade to ${to.name}, level ${to.level}`, to.level > h.level ? `You must reach level ${to.level} first` : '', to.level > h.level, () => world.forge(item.id)); }
   else improve.append(line('This is the highest item level for now.'));
@@ -102,7 +107,7 @@ function gemDetail(id: GemId): HTMLElement[] {
 
 function toolDetail(id: ToolId): HTMLElement[] {
   const t = TOOLS[id], title = line(t.name, 'strong'); title.style.color = t.color;
-  return [title, line(`${t.about}. You have ${countTools(world.hero.tools, id)}.`), line('To use it, open the Gear tab and choose an item.'), line(t.price ? 'Monsters drop it now and then, and Aling Rosa sells it.' : 'Monsters rarely drop it. The kapre has it half the time.')];
+  return [title, line(`${t.about}. You have ${countTools(world.hero.tools, id)}.`), line('To use it, open the Gear tab and choose an item.'), line(id === 'rise' ? 'Monsters rarely drop it. The Alpha sometimes has one, and the kapre always does.' : t.price ? 'Monsters drop it now and then, and Aling Rosa sells it.' : 'Monsters rarely drop it. The kapre has it half the time.')];
 }
 
 export function updateBag() {

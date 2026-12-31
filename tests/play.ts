@@ -19,7 +19,7 @@ function knightSkills(w: World) { const h = w.hero, foes = w.monsters.filter(m =
 /** A simple robot player that goes from level 1 to the cap, shopping in town when it runs low. Each seed has its own test file, so they run at the same time. */
 export function playThrough(seed: number, build: Build = 'even', kind: ClassId = 'knight') {
   const w = new World(seeded(seed)); if (kind !== 'knight') expect(w.switchTo(kind)).toBe(true); const h = w.hero, times: string[] = [], found = QUALITY.map(() => 0);
-  let gems = 0, combined = 0, fitted = 0; let deaths = 0, kills = 0, t = 0, resting = false, drunk = 0, shopping = false, bought = 0, trips = 0, forged = 0, cut = 0, plused = 0;
+  let gems = 0, combined = 0, fitted = 0; let deaths = 0, kills = 0, t = 0, resting = false, drunk = 0, shopping = false, bought = 0, trips = 0, forged = 0, cut = 0, plused = 0, raised = 0;
   const order: Stat[] = ['strength', 'vitality', 'agility'];
   for (; t < 60 * 3600 && h.level < LEVEL_CAP; t++) {
     if (w.alive && t % 6 === 0) {
@@ -38,7 +38,7 @@ export function playThrough(seed: number, build: Build = 'even', kind: ClassId =
       for (const i of [...h.bag]) { if (worth(i) > worth(h.gear[baseOf(i).slot])) w.equip(i.id); }
       for (const g of GEM_IDS) while (w.combine(g)) combined++;
       for (const i of Object.values(h.gear)) for (const g of [...GEM_IDS].reverse()) if (w.socket(i.id, g)) fitted++;
-      for (const i of Object.values(h.gear)) { if (w.forge(i.id)) forged++; if (w.chisel(i.id)) cut++; if (w.strengthen(i.id)) plused++; }
+      for (const i of Object.values(h.gear)) { if (w.forge(i.id)) forged++; if (w.chisel(i.id)) cut++; if (w.strengthen(i.id)) plused++; if (w.raise(i.id)) raised++; }
       if (shopping) { if (!h.path.length && !w.monsters.some(m => m.mode === 'chase' && Math.hypot(m.x - h.x, m.y - h.y) < 3)) w.moveTo(COUNTER); w.step(1 / 60); w.events = w.events.filter(e => e.type === 'death'); deaths += w.events.length; w.events = []; continue; }
       const loot = w.drops.find(d => d.item && Math.hypot(d.x - h.x, d.y - h.y) < 6);
       if (loot && h.bag.length < LOOT.bagSize && h.pick === null && !w.monsters.some(m => m.mode === 'chase')) w.pickUp(loot.id);
@@ -51,7 +51,7 @@ export function playThrough(seed: number, build: Build = 'even', kind: ClassId =
     for (const e of w.events) { if (e.type === 'death') deaths++; if (e.type === 'kill') kills++; if (e.type === 'took' && e.item) found[e.item.quality]++; if (e.type === 'took' && e.gem) gems++; if (e.type === 'level') times.push(`L${e.level} ${(t / 3600).toFixed(1)}m`); }
     w.events = [];
   }
-  console.log(`${kind} ${build} ${seed}: ${times.join(', ')} | kills ${kills}, deaths ${deaths}, gear by quality ${found}, gold ${h.gold}, gems ${gems}, combined ${combined}, fitted ${fitted}, tonics ${drunk}, trips ${trips}, bought ${bought}, forged ${forged}, cut ${cut}, plus ${plused} (${Object.values(h.gear).map(plusOf)}), tools left ${JSON.stringify(h.tools)}`);
+  console.log(`${kind} ${build} ${seed}: ${times.join(', ')} | kills ${kills}, deaths ${deaths}, gear by quality ${found}, gold ${h.gold}, gems ${gems}, combined ${combined}, fitted ${fitted}, tonics ${drunk}, trips ${trips}, bought ${bought}, forged ${forged}, cut ${cut}, raised ${raised}, plus ${plused} (${Object.values(h.gear).map(plusOf)}), tools left ${JSON.stringify(h.tools)}`);
   expect(h.level).toBe(LEVEL_CAP);
   // Then the kapre: this robot steps out of the ember circles, and nothing more
   const boss = w.monsters.find(m => m.kind === 'kapre')!; let tries = 0, spent = 0; const from = h.tonics;

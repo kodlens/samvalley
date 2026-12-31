@@ -13,7 +13,7 @@ import { gainXp, heroMaxHealth, heroTotals, rollDamage, xpFor } from '../src/sha
 import { BASH, DASH, GUARD, RAIN, SKILLS, TRIPLE, skillsOf } from '../src/shared/skills';
 import { seeded } from './play';
 import { ROUND, TUNES, barOf, barTime, type Mood } from '../src/client/music';
-import { TOOLS, TOOL_IDS, TOOL_RULES, nextLevel, nextPlus, plusSpent, rollTool } from '../src/shared/tools';
+import { TOOLS, TOOL_IDS, TOOL_RULES, nextClass, nextLevel, nextPlus, plusSpent, rollTool } from '../src/shared/tools';
 import { World, inCamp } from '../src/shared/world';
 
 
@@ -346,20 +346,20 @@ describe('the skills of the knight', () => {
 describe('boss loot', () => {
   /** Kills one boss many times and counts what it leaves. */
   const farm = (kind: 'alpha' | 'kapre', times: number) => {
-    const w = new World(seeded(11)), m = w.monsters.find(v => v.kind === kind)!, out = { items: [] as Item[][], gems: [] as GemId[], stones: 0, extra: 0, ids: new Set<string>() }; w.hero.level = 12;
+    const w = new World(seeded(11)), m = w.monsters.find(v => v.kind === kind)!, out = { items: [] as Item[][], gems: [] as GemId[], stones: 0, extra: 0, rise: 0, ids: new Set<string>() }; w.hero.level = 12;
     for (let k = 0; k < times; k++) {
       Object.assign(w.hero, { x: m.home.x, y: m.home.y + 1.2, hp: w.maxHp, target: null, attackIn: 1e9, cool: {}, path: [] }); w.hero.pouch = {}; w.hero.tools = {}; Object.assign(m, { ...m.home, mode: 'idle', hp: 0.5, hidden: false, slip: 0 }); w.drops = []; w.use('spin'); expect(m.mode).toBe('dead');
-      out.items.push(w.drops.flatMap(d => d.item ?? [])); for (const d of w.drops) { if (d.item) out.ids.add(d.item.id); if (d.gem) out.gems.push(d.gem); if (d.tool === 'plus') out.stones += d.count; else if (d.tool) out.extra++; }
+      out.items.push(w.drops.flatMap(d => d.item ?? [])); for (const d of w.drops) { if (d.item) out.ids.add(d.item.id); if (d.gem) out.gems.push(d.gem); if (d.tool === 'plus') out.stones += d.count; else if (d.tool === 'rise') out.rise++; else if (d.tool) out.extra++; }
     }
     return out;
   };
   const epics = (l: Item[][]) => l.filter(a => a.some(i => i.quality === 4)).length / l.length, pure = (l: GemId[]) => l.filter(g => g.endsWith('2')).length;
   it('is rich from the kapre', () => {
     const r = farm('kapre', 2000); expect(r.items.every(a => a.length === 3 && a.every(i => i.quality >= 3))).toBe(true); expect(r.ids.size).toBe(6000);
-    expect(epics(r.items)).toBeCloseTo(0.72, 1); expect(pure(r.gems) / 2000).toBeCloseTo(0.25, 1); expect(r.gems.length - pure(r.gems)).toBe(6000); expect(r.gems.every(g => !g.endsWith('0'))).toBe(true); expect(r.stones).toBe(6000); expect(r.extra / 2000).toBeCloseTo(0.5, 1);
+    expect(epics(r.items)).toBeCloseTo(0.72, 1); expect(pure(r.gems) / 2000).toBeCloseTo(0.25, 1); expect(r.gems.length - pure(r.gems)).toBe(6000); expect(r.gems.every(g => !g.endsWith('0'))).toBe(true); expect(r.stones).toBe(6000); expect(r.extra / 2000).toBeCloseTo(0.5, 1); expect(r.rise).toBe(2000);
   });
   it('is good from the alpha, but far from the kapre', () => {
-    const r = farm('alpha', 2000); expect(r.items.every(a => a.length === 2 && a[0].quality >= 2 && a[1].quality >= 1)).toBe(true); expect(r.stones).toBe(2000); expect(epics(r.items)).toBeLessThan(0.25); expect(pure(r.gems) / 2000).toBeLessThan(0.06);
+    const r = farm('alpha', 2000); expect(r.items.every(a => a.length === 2 && a[0].quality >= 2 && a[1].quality >= 1)).toBe(true); expect(r.stones).toBe(2000); expect(r.rise / 2000).toBeCloseTo(0.25, 1); expect(epics(r.items)).toBeLessThan(0.25); expect(pure(r.gems) / 2000).toBeLessThan(0.06);
   });
   it('lies apart, where the hero can reach it', () => { const w = new World(seeded(3)), m = w.monsters.find(v => v.kind === 'kapre')!; Object.assign(w.hero, { x: m.x, y: m.y + 1.2, level: 12 }); m.hp = 0.5; w.use('spin'); const at = w.drops.filter(d => d.item); at.forEach((a, i) => at.slice(i + 1).forEach(b => expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(1))); for (const d of w.drops) expect(findPath(w.map, w.hero, d).length).toBeGreaterThan(0); });
 });
@@ -432,7 +432,21 @@ describe('tools', () => {
   it('sells chisels and stones, but never the Golden Chisel', () => { const { w, h } = setup(); h.gold = 1000; expect(w.buyTool('forge')).toBe(false); Object.assign(h, COUNTER); expect(w.buyTool('chisel')).toBe(true); expect(w.buyTool('forge')).toBe(true); expect(w.buyTool('goldChisel')).toBe(false); expect(h.gold).toBe(1000 - TOOLS.chisel.price - TOOLS.forge.price); expect(h.tools).toEqual({ chisel: 1, forge: 1 }); });
   it('never turns shop stones into a profit', () => { for (const base of Object.keys(BASES) as BaseId[]) { const i: Item = { id: 'x', base, quality: 4, roll: 1, sockets: 0, gems: [] }, up = nextLevel(i); if (up) expect(sellPrice({ ...i, base: up.base }) - sellPrice(i)).toBeLessThan(TOOLS.forge.price * up.stones); } });
   it('saves tools, and lets older saves start with none', () => { const { w, h } = setup(1); h.tools = { chisel: 2, forge: 1 }; const s = w.toSave(); expect(readSave(JSON.stringify(s))?.tools).toEqual({ chisel: 2, forge: 1 }); expect(readSave(JSON.stringify({ ...s, tools: undefined }))?.tools).toEqual({}); for (const tools of [{ hammer: 1 }, { forge: -1 }, { forge: 0.5 }]) expect(readSave(JSON.stringify({ ...s, tools }))).toBeNull(); });
-  it('drops every tool, the Golden Chisel least', () => { const rng = seeded(4), n = { chisel: 0, goldChisel: 0, forge: 0, plus: 0 }, all = TOOL_IDS.reduce((a, k) => a + TOOLS[k].weight, 0); for (let k = 0; k < 20000; k++) n[rollTool(rng)]++; for (const k of TOOL_IDS) expect(n[k] / 200).toBeCloseTo(TOOLS[k].weight / all * 100, -0.5); });
+  it('drops every tool, the Golden Chisel least', () => { const rng = seeded(4), n = { chisel: 0, goldChisel: 0, forge: 0, plus: 0, rise: 0 }, all = TOOL_IDS.reduce((a, k) => a + TOOLS[k].weight, 0); for (let k = 0; k < 20000; k++) n[rollTool(rng)]++; for (const k of TOOL_IDS) expect(n[k] / 200).toBeCloseTo(TOOLS[k].weight / all * 100, -0.5); });
+});
+
+describe('quality stones', () => {
+  const setup = (quality = 0) => { const w = new World(seeded(2)), i: Item = { id: 'a', base: 'harvestBlade', quality, roll: 1.05, sockets: 1, gems: ['fire1'], plus: 3 }; w.hero.bag.push(i); return { w, i, h: w.hero }; };
+  it('raise gear one class at a time up to Epic, and keep everything else', () => {
+    const { w, i, h } = setup(), was = { ...i, gems: [...i.gems] }; expect(TOOL_RULES.riseStones).toHaveLength(QUALITY.length - 1); h.tools = { rise: 12 }; let left = 12;
+    for (let q = 1; q < QUALITY.length; q++) { left -= nextClass(i)!.stones; const before = itemBonus(i).attack; expect(w.raise('a')).toBe(true); expect(i).toEqual({ ...was, quality: q }); expect(h.tools.rise).toBe(left); expect(itemBonus(i).attack).toBeGreaterThan(before); }
+    expect(left).toBe(1); expect(nextClass(i)).toBeNull(); h.tools = { rise: 9 }; expect(w.raise('a')).toBe(false); expect(h.tools).toEqual({ rise: 9 });
+  });
+  it('need enough stones, a real item and a living hero', () => { const { w, i, h } = setup(1); expect(w.raise('a')).toBe(false); h.tools = { rise: 1 }; expect(w.raise('a')).toBe(false); h.tools = { rise: 2 }; expect(w.raise('nothing')).toBe(false); h.hp = 0; expect(w.raise('a')).toBe(false); expect(i.quality).toBe(1); expect(h.tools).toEqual({ rise: 2 }); });
+  it('work on worn gear at once, are saved, and are not for sale', () => {
+    const { w, i, h } = setup(); w.equip('a'); const a = w.totals.attack; h.tools = { rise: 3 }; expect(w.raise('a')).toBe(true); expect(w.totals.attack).toBeGreaterThan(a); const s = readSave(JSON.stringify(w.toSave()))!; expect(s.tools).toEqual({ rise: 2 }); expect(heroIn(s).gear.weapon!.quality).toBe(1); expect(i.quality).toBe(1);
+    h.gold = 9999; Object.assign(h, COUNTER); expect(w.buyTool('rise')).toBe(false); expect(h.gold).toBe(9999);
+  });
 });
 
 describe('plus stones', () => {

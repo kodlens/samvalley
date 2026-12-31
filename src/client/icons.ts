@@ -109,6 +109,12 @@ export function paintTool(c: Ctx, id: ToolId) {
     for (const [col, w] of [['#0f4a48', 9], ['#ffffff', 5]] as const) { stroke(c, col, w, [24, 15, 24, 33]); stroke(c, col, w, [15, 24, 33, 24]); }
     return;
   }
+  if (id === 'rise') {
+    // A jewel cut from the colors of the five classes, with an arrow pointing up
+    const top = [9, 16, 16, 5, 32, 5, 39, 16]; shape(c, '#2a1c17', [5, 16, 14, 2, 34, 2, 43, 16, 24, 46]); shape(c, '#62e04e', [9, 16, 17, 16, 24, 42]); shape(c, '#5ab4ff', [17, 16, 24, 16, 24, 42]); shape(c, '#c77dff', [24, 16, 31, 16, 24, 42]); shape(c, '#ff9a2e', [31, 16, 39, 16, 24, 42]);
+    shape(c, '#ffd3ec', top); shape(c, '#ffffff', [16, 5, 24, 5, 17, 16, 9, 16]); for (const [col, w] of [['#2a1c17', 7], ['#ffffff', 3.4]] as const) { stroke(c, col, w, [24, 31, 24, 15]); stroke(c, col, w, [17, 21, 24, 14, 31, 21]); }
+    return;
+  }
   const [lit, mid, dark] = id === 'goldChisel' ? ['#fff0a8', '#f2bd35', '#a87414'] : ['#eef5f7', '#a9bcc7', '#647783'];
   c.save(); c.translate(24, 24); c.rotate(0.72);
   shape(c, '#2a1c17', [-8, -24, 8, -24, 8, -4, 9, 14, 0, 25, -9, 14, -8, -4]); shape(c, '#8a5230', [-6, -22, 6, -22, 5, -5, -5, -5]); shape(c, '#b9784a', [-6, -22, -1, -22, -1, -5, -5, -5]);

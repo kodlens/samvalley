@@ -5,7 +5,7 @@ import { GEM_RULES, addGems, countGems, gemGrade, gemKind, nextGem, rollGem, typ
 import { BASES, LOOT, QUALITY, baseOf, fits, plusOf, rollItem, type Gear, type Item, type Slot } from './items';
 import { gainXp, heroTotals, monsterStats, rollDamage, xpFor, type Rng, type Stats } from './rules';
 import { heroIn, type HeroSave, type Save } from './save';
-import { TOOLS, TOOL_RULES, addTools, chiselFor, countTools, nextLevel, nextPlus, rollTool, type ToolBox, type ToolId } from './tools';
+import { TOOLS, TOOL_RULES, addTools, chiselFor, countTools, nextClass, nextLevel, nextPlus, rollTool, type ToolBox, type ToolId } from './tools';
 import { BASH, DASH, GUARD, POWER, RAIN, ROLL, SKILLS, SPIN, TRIPLE, type SkillId } from './skills';
 import { SHOP, buyPrice, sellPrice, stock } from './shop';
 
@@ -175,6 +175,11 @@ export class World {
     const h = this.hero, item = this.owned(itemId), next = item && nextPlus(item); if (!this.alive || !item || !next || countTools(h.tools, 'plus') < next.stones) return false;
     this.keepShare(() => { addTools(h.tools, 'plus', -next.stones); item.plus = next.plus; }); return true;
   }
+  /** Use Quality Stones to raise an item to the next class. */
+  raise(itemId: string): boolean {
+    const h = this.hero, item = this.owned(itemId), next = item && nextClass(item); if (!this.alive || !item || !next || countTools(h.tools, 'rise') < next.stones) return false;
+    this.keepShare(() => { addTools(h.tools, 'rise', -next.stones); item.quality = next.quality; }); return true;
+  }
   /** Drink a herb tonic. */
   drink(): boolean {
     const h = this.hero; if (!this.alive || h.tonics < 1 || h.tonicIn > 0 || h.hp >= this.maxHp) return false;
@@ -316,7 +321,7 @@ export class World {
     if (prize) {
       const best = QUALITY.length - 1, gem = (grade: 0 | 1 | 2) => ({ gem: `${gemKind(rollGem(this.rng))}${grade}` as GemId });
       this.spread(m, 2.1, prize.items.map((q, k) => ({ item: rollItem(`i${++this.made}`, m.level, this.rng, k === 0 && this.rng() < prize.epic ? best : q, this.hero.kind) })));
-      this.spread(m, 1.1, [...prize.gems.map(gem), ...(this.rng() < prize.pure ? [gem(2)] : []), { tool: 'plus', count: prize.stones }, ...(this.rng() < 0.5 ? [{ tool: prize.tool }] : []), { gold: prize.gold }]);
+      this.spread(m, 1.1, [...prize.gems.map(gem), ...(this.rng() < prize.pure ? [gem(2)] : []), { tool: 'plus', count: prize.stones }, ...(this.rng() < 0.5 ? [{ tool: prize.tool }] : []), ...(this.rng() < prize.rise ? [{ tool: 'rise' as const }] : []), { gold: prize.gold }]);
       this.dry = this.gemDry = 0; return;
     }
     if (this.rng() < LOOT.gearChance || this.dry >= LOOT.luckyAfter) { this.dry = 0; this.place(m, { item: rollItem(`i${++this.made}`, m.level, this.rng, 0, this.hero.kind) }); } else this.dry++;
