@@ -1,15 +1,18 @@
 import * as Phaser from 'phaser';
-import { HERO, MONSTERS } from '../shared/data';
+import { FIGHT, HERO, MONSTERS } from '../shared/data';
 import { GEMS, GEM_IDS, gemKind, gemName } from '../shared/gems';
 import { QUALITY, SLOTS, TIERS, baseOf, itemName } from '../shared/items';
 import { DEEP, WIDE, COUNTER, ELDER, groundZ, index, zoneOf, type Point, type Zone } from '../shared/map';
 import { World, inCamp, present, type Monster } from '../shared/world';
 import { SwordFx } from './effects';
-import { HERO_BOX, STILL, grip, heroKey } from './hero';
+import { GUARD, RAIN, ROLL, SKILLS, skillsOf } from '../shared/skills';
+import type { SkillId } from '../shared/skills';
+import { drawOf } from './archer';
+import { HERO_BOX, STILL, gripOf, heroKey } from './hero';
 import { lookOf } from './look';
 import { FOE } from './sigbin';
 import { LAND, PIECE, PROP, RISE, TH, TW, iso, paintAll } from './art';
-import { paintGem, paintTool, paintGold, paintIcon } from './icons';
+import { paintGem, paintTool, paintGold, paintIcon, artOf } from './icons';
 import { TOOLS, TOOL_IDS } from '../shared/tools';
 import { play, setMood, type SoundName } from './sound';
 import { openHero } from './account';
@@ -34,7 +37,7 @@ class Valley extends Phaser.Scene {
   create() {
     paintAll(this, this.world.map);
     const icon = (key: string, f: (c: CanvasRenderingContext2D) => void) => { const t = this.textures.createCanvas(key, 96, 96)!, c = t.getContext(); c.scale(2, 2); f(c); t.refresh(); };
-    for (const s of SLOTS) for (let k = 0; k < TIERS; k++) icon(`${s}${k}`, c => paintIcon(c, s, k));
+    for (const s of [...SLOTS, 'bow'] as const) for (let k = 0; k < TIERS; k++) icon(`${s}${k}`, c => paintIcon(c, s, k));
     icon('gold', paintGold); for (const g of GEM_IDS) icon(g, c => paintGem(c, g)); for (const k of TOOL_IDS) icon(k, c => paintTool(c, k));
     this.cameras.main.setBackgroundColor('#8fb0a4');
     for (let k = 0; k < LAND.pieces; k++) this.add.image(LAND.x + k * PIECE, LAND.y, `land${k}`).setOrigin(0).setScale(1 / LAND.scale).setDepth(-10);
@@ -47,7 +50,7 @@ class Valley extends Phaser.Scene {
     }
     this.focus = this.add.image(0, 0, 'ring').setTint(0xff6a4d).setDepth(-5); this.mark = this.add.image(0, 0, 'ring').setDepth(-5).setAlpha(0);
     const actor = (key: string, foot: number, h: number): Actor => ({ sprite: this.add.image(0, 0, key).setOrigin(0.5, foot / h), shadow: this.add.image(0, 0, 'shadow').setAlpha(0.3).setDepth(-4), x: 0, y: 0, flip: false, back: false, stride: 0, flash: 0, moving: 0 });
-    this.me = actor(heroKey(this, lookOf(this.world.hero.gear).armor, false, STILL), HERO_BOX.foot, HERO_BOX.h);
+    this.me = actor(heroKey(this, this.world.hero.kind, lookOf(this.world.hero.gear).armor, false, STILL), HERO_BOX.foot, HERO_BOX.h);
     this.fx = new SwordFx(this); this.fx.level = loadEffects();
     this.foes = this.world.monsters.map(m => actor(`${m.kind}-0`, FOE[m.kind].foot, FOE[m.kind].h));
     this.world.monsters.forEach((m, k) => { if (m.kind === 'sigbin') this.foes[k].eyes = this.add.image(0, 0, `${m.kind}-eyes`).setOrigin(0.5, FOE[m.kind].foot / FOE[m.kind].h).setScale(0.5 * FOE[m.kind].big).setVisible(false); });
@@ -121,14 +124,18 @@ class Valley extends Phaser.Scene {
   private react() {
     const h = this.world.hero;
     for (const e of this.world.events) {
-      if (e.type === 'swing') { this.swing = 0.26; const a = iso(h.x, h.y), b = iso(e.at.x, e.at.y); this.me.flip = b.x < a.x; this.me.back = b.y < a.y - 6; play('swing'); }
-      if (e.type === 'spin') { this.whirl = 0.36; play('spin'); const s = this.screen(h); for (const k of [0, 1]) { const r = this.add.image(s.x, s.y - 18, 'ring').setScale(0.4).setTint(k ? 0xe8a92f : 0xffffff).setDepth(h.x + h.y); this.tweens.add({ targets: r, scale: 1.5 + k * 0.3, alpha: 0, duration: 340 + k * 90, onComplete: () => r.destroy() }); } }
-      if (e.type === 'hit') { const m = this.world.monsters[e.id], s = this.screen(m); this.foes[e.id].flash = 0.1; this.fx.hit(lookOf(h.gear), s.x, s.y - 22); play(e.crit ? 'crit' : 'hit'); this.float(s.x, s.y - 48, `${e.amount}`, e.crit ? '#ffd35e' : '#ffffff', e.crit ? 26 : 18); this.sparks(s.x, s.y - 24, e.crit ? 8 : 4, 0xffe9b0); if (e.crit && !calm) this.cameras.main.shake(70, 0.003); }
+      if (e.type === 'swing') { this.swing = 0.26; this.face(e.at); play(h.kind === 'archer' ? 'bow' : 'swing'); }
+      if (e.type === 'skill' && e.id !== 'spin') this.show(e.id, e.at);
+      if (e.type === 'patter') this.hear('patter', e.at);
+      if (e.type === 'stun') { const m = this.world.monsters[e.id], s = this.screen(m); this.float(s.x, s.y - FOE[m.kind].top - 8, 'Stunned', '#ffe08a', 17); }
+      if (e.type === 'dodge') { const s = this.screen(h); this.float(s.x, s.y - 90, 'Dodged', '#a5e89a', 17); }
+      if (e.type === 'skill' && e.id === 'spin') { this.whirl = 0.36; play('spin'); const s = this.screen(h); for (const k of [0, 1]) { const r = this.add.image(s.x, s.y - 18, 'ring').setScale(0.4).setTint(k ? 0xe8a92f : 0xffffff).setDepth(h.x + h.y); this.tweens.add({ targets: r, scale: 1.5 + k * 0.3, alpha: 0, duration: 340 + k * 90, onComplete: () => r.destroy() }); } }
+      if (e.type === 'hit') { const m = this.world.monsters[e.id], s = this.screen(m); this.foes[e.id].flash = 0.1; this.fx.hit(lookOf(h.gear, h.kind), s.x, s.y - 22); play(e.crit ? 'crit' : 'hit'); this.float(s.x, s.y - 48, `${e.amount}`, e.crit ? '#ffd35e' : '#ffffff', e.crit ? 26 : 18); this.sparks(s.x, s.y - 24, e.crit ? 8 : 4, 0xffe9b0); if (e.crit && !calm) this.cameras.main.shake(70, 0.003); }
       if (e.type === 'kill') { const m = this.world.monsters[e.id], s = this.screen(m); play('kill'); this.sparks(s.x, s.y - 20, MONSTERS[m.kind].prize ? 40 : 12, MONSTERS[m.kind].prize ? 0xc58bf0 : 0x8fe3d2); this.float(s.x, s.y - 70, `+${e.xp} XP`, '#f3c04b', 15); if (m.kind === 'alpha') banner('Alpha defeated!'); if (m.kind === 'kapre') { banner('The Kapre is defeated!', 4000); play('level'); this.sparks(s.x, s.y - 110, 60, 0xffb03a); } }
       if (e.type === 'hurt') { this.me.flash = 0.12; const s = this.screen(h); play('hurt'); this.float(s.x, s.y - 102, `-${e.amount}`, '#ff8a76', 17); }
-      if (e.type === 'level') { banner(`Level ${e.level}`); play('level'); const s = this.screen(h); this.sparks(s.x, s.y - 40, 30, 0xffd35e); }
+      if (e.type === 'level') { banner(`Level ${e.level}`); skillsOf(h.kind).forEach((k, n) => { if (SKILLS[k].level === e.level) log(`New skill: ${SKILLS[k].name}. Press ${n + 1} or its button`, '#ffd35e'); }); play('level'); const s = this.screen(h); this.sparks(s.x, s.y - 40, 30, 0xffd35e); }
       if (e.type === 'death') { play('death'); banner('You have fallen', 2800); }
-      if (e.type === 'took') { if (e.item) { log(`Picked up ${itemName(e.item)}`, QUALITY[e.item.quality].color); play('item'); } else if (e.gem) { log(`Found a ${gemName(e.gem)}`, GEMS[gemKind(e.gem)].color); play('gem'); } else if (e.tool) { log(`Found: ${TOOLS[e.tool].name}`, TOOLS[e.tool].color); play('gem'); } else { log(`+${e.gold} gold`, '#ffd35e'); play('coin'); } this.saveIn = 0; }
+      if (e.type === 'took') { if (e.item) { log(`Picked up ${itemName(e.item)}`, QUALITY[e.item.quality].color); play('item'); } else if (e.gem) { log(`Found a ${gemName(e.gem)}`, GEMS[gemKind(e.gem)].color); play('gem'); } else if (e.tool) { log(`Found: ${TOOLS[e.tool].name}${e.count > 1 ? ` x${e.count}` : ''}`, TOOLS[e.tool].color); play('gem'); } else { log(`+${e.gold} gold`, '#ffd35e'); play('coin'); } this.saveIn = 0; }
       if (e.type === 'full') { log('Your bag is full', '#ff9d8a'); }
       if (e.type === 'wake' || e.type === 'slip') {
         const m = this.world.monsters[e.id], s = this.screen(m);
@@ -136,6 +143,7 @@ class Valley extends Phaser.Scene {
         else if (m.kind !== 'alpha') { this.puff(s.x, s.y - 20); this.hear(e.type === 'slip' ? 'slip' : 'clap', m); }
       }
       if (e.type === 'aim') this.hear('neigh', this.world.monsters[e.id]);
+      if (e.type === 'hurry') { const m = this.world.monsters[e.id], s = this.screen(m); this.hear('roar', m); this.float(s.x, s.y - FOE[m.kind].top - 14, 'Runs at you!', '#ff8a76', 20); }
       if (e.type === 'throw') play('roar');
       if (e.type === 'land') { const s = this.screen(e.at); this.hear('blast', e.at); this.sparks(s.x, s.y - 6, 14, 0xff8a3a); this.puff(s.x, s.y - 8); if (!calm) this.cameras.main.shake(90, 0.002); }
       if (e.type === 'drink') { const s = this.screen(h); play('drink'); this.sparks(s.x, s.y - 50, 16, 0x8fd884); this.float(s.x, s.y - 110, `+${Math.round(this.world.maxHp * HERO.tonic.heal)}`, '#a5e89a', 20); }
@@ -166,17 +174,84 @@ class Valley extends Phaser.Scene {
     a.sprite.setPosition(s.x, s.y).setDepth(p.x + p.y); a.shadow.setPosition(s.x, s.y); a.flash = Math.max(0, a.flash - dt);
     if (a.flash > 0) a.sprite.setTint(0xff9a80); else a.sprite.clearTint();
   }
+  /** Turns the hero toward a place. */
+  private face(p: Point) { const a = iso(this.world.hero.x, this.world.hero.y), b = iso(p.x, p.y); this.me.flip = b.x < a.x; this.me.back = b.y < a.y - 6; }
+  /** Is the archer about to shoot? Then she draws the bow, a little more as the moment comes near. */
+  private aiming() {
+    const w = this.world, h = w.hero, m = h.target === null ? null : w.monsters[h.target]; if (h.kind !== 'archer' || !m || !w.alive || h.roll || h.aim <= 0) return 0;
+    const left = Math.max(h.attackIn, FIGHT.archer.draw - h.aim); if (left > 0.32) return 0;
+    this.face(m);
+    return left > 0.18 ? 6 : 7;
+  }
+  /** The start of a skill. Spin has its own. */
+  private show(id: Exclude<SkillId, 'spin'>, at: Point) {
+    const h = this.world.hero, s = this.screen(h); play(id);
+    const burst = (x: number, y: number, tint: number, to: number, wait = 0) => { const r = this.add.image(x, y, 'ring').setScale(0.15).setTint(tint).setDepth(881); this.tweens.add({ targets: r, scale: to, alpha: 0, delay: wait, duration: 300, onComplete: () => r.destroy() }); };
+    if (id === 'guard') { for (const k of [0, 1]) burst(s.x, s.y - 8, k ? 0xffffff : 0xffd35e, 1.3, k * 110); this.sparks(s.x, s.y - 40, 22, 0xffd35e); return; }
+    if (id === 'bash') { this.swing = 0.26; this.face(at); const q = this.screen(at), x = (s.x + q.x) / 2, y = (s.y + q.y) / 2 - 26; burst(x, y, 0xffe08a, 0.75); this.sparks(x, y, 14, 0xfff0b0); if (!calm) this.cameras.main.shake(110, 0.004); return; }
+    if (id === 'roll' || id === 'dash') { if (id === 'dash') this.face(at); for (let k = 0; k < 5; k++) { const i = this.add.image(s.x + (Math.random() - 0.5) * 20, s.y - 3, 'mist').setScale(0.08).setTint(0xd9c49a).setAlpha(0.8).setDepth(h.x + h.y - 0.1); this.tweens.add({ targets: i, x: i.x + (Math.random() - 0.5) * 30, y: i.y - 8, scale: 0.2, alpha: 0, duration: 420, onComplete: () => i.destroy() }); } return; }
+    this.swing = 0.26; this.face(at); const side = this.me.flip ? -18 : 18;
+    if (id === 'power') { const r = this.add.image(s.x + side, s.y - 28, 'ring').setScale(0.15).setTint(0x8fe3d2).setDepth(881); this.tweens.add({ targets: r, scale: 0.7, alpha: 0, duration: 260, onComplete: () => r.destroy() }); if (!calm) this.cameras.main.shake(80, 0.002); }
+    if (id === 'rain') for (let k = 0; k < 4; k++) { const i = this.add.image(s.x + side * 0.6, s.y - 40, 'arrow').setScale(0.5).setAngle(-90 + (k - 1.5) * 7).setDepth(881); this.tweens.add({ targets: i, x: i.x + (k - 1.5) * 34, y: i.y - 330, alpha: { from: 1, to: 0.2 }, delay: k * 35, duration: 300, onComplete: () => i.destroy() }); }
+  }
+  private shots = new Map<number, { i: Phaser.GameObjects.Image; past: Point[] }>(); private streaks: Phaser.GameObjects.Graphics | null = null; private rainOwed = 0;
+  private rushed: (Point & { t: number })[] = [];
+  private trail?: Phaser.GameObjects.Graphics;
+  /** The dust and red streak of Shield Rush, and the golden light of Iron Guard. */
+  private renderKnight() {
+    const h = this.world.hero, x = this.me.x, y = this.me.y, t = this.time.now / 1000, f = this.floor;
+    const p = this.rushed, last = p[p.length - 1]; if (h.dash) { if (!last || last.x !== x || last.y !== y) p.push({ x, y, t }); if (Math.random() < 0.6) this.sparks(x, y - 4, 1, 0xd9c49a); } while (p.length && t - p[0].t > 0.28) p.shift();
+    const g = (this.trail ??= this.add.graphics()).clear().setDepth(h.x + h.y - 0.05); for (let k = 1; k < p.length; k++) for (const [up, wide, col] of [[24, 26, 0xb92f38], [30, 9, 0xffc27a]]) g.lineStyle(wide * k / p.length, col, 0.75 * k / p.length).lineBetween(p[k - 1].x, p[k - 1].y - up, p[k].x, p[k].y - up);
+    if (h.guard > 0) {
+      const al = Math.min(1, h.guard * 2, (GUARD.time - h.guard) * 6 + 0.2), beat = calm ? 1 : 1 + Math.sin(t * 5) * 0.04; f.fillStyle(0xffd35e, 0.28 * al).fillEllipse(x, y, 74 * beat, 37 * beat).lineStyle(3, 0xffe9a8, 0.95 * al).strokeEllipse(x, y, 74 * beat, 37 * beat);
+      for (let k = 0; k < 3; k++) { const a = (calm ? 0 : t * 2.2) + k * Math.PI * 2 / 3, sx = x + Math.cos(a) * 31, sy = y - 26 + Math.sin(a) * 11; if (Math.sin(a) < -0.2) continue; const q = [-6, -8, 0, -10, 6, -8, 6, 2, 0, 10, -6, 2], pts = Array.from({ length: 6 }, (_, i) => ({ x: sx + q[i * 2], y: sy + q[i * 2 + 1] })) as Phaser.Math.Vector2[]; this.bars.fillStyle(0xf0b93a, 0.85 * al).fillPoints(pts, true).lineStyle(1.6, 0xfff4cf, al).strokePoints(pts, true, true); }
+    }
+  }
+  /** Arrows from skills, with a streak of light behind them, and the arrows of Arrow Rain. */
+  private renderSkills(dt: number) {
+    this.renderKnight();
+    const w = this.world, look = lookOf(w.hero.gear, w.hero.kind), g = (this.streaks ??= this.add.graphics().setDepth(878)).clear(), live = new Set<number>();
+    for (const b of w.bolts) {
+      live.add(b.id); const p = this.screen(b), y = p.y - 26, strong = b.skill === 'power'; let v = this.shots.get(b.id);
+      if (!v) { const q = iso(b.ux, b.uy), i = this.add.image(p.x, y, 'arrow').setScale(strong ? 0.85 : 0.5).setRotation(Math.atan2(q.y, q.x)).setDepth(880); v = { i, past: [] }; this.shots.set(b.id, v); }
+      v.i.setPosition(p.x, y); const old = v.past[v.past.length - 1]; if (!old || old.x !== p.x || old.y !== y) v.past.push({ x: p.x, y }); if (v.past.length > (strong ? 13 : 7)) v.past.shift(); this.fx.arrow(look, p.x, y, 879, dt);
+      const n = v.past.length; for (let k = 1; k < n; k++) for (const [wide, col, al] of strong ? [[13, 0x5fd0c4, 0.4], [5, 0xe9fffa, 0.85]] : [[4, 0xf7e8c9, 0.5]]) g.lineStyle(wide * k / n, col, al * k / n).lineBetween(v.past[k - 1].x, v.past[k - 1].y, v.past[k].x, v.past[k].y);
+    }
+    for (const [id, v] of this.shots) if (!live.has(id)) { this.sparks(v.i.x, v.i.y, 4, 0xe9fffa); v.i.destroy(); this.shots.delete(id); }
+    for (const r of w.rains) {
+      const s = this.screen(r), wide = RAIN.radius * TW * Math.SQRT2, al = Math.min(1, r.left * 3); this.floor.fillStyle(0x2f8f8a, 0.22 * al).fillEllipse(s.x, s.y, wide, wide / 2).lineStyle(2.5, 0xa8f0e4, 0.9 * al).strokeEllipse(s.x, s.y, wide, wide / 2);
+      for (this.rainOwed += dt * 26; this.rainOwed >= 1; this.rainOwed--) {
+        if (r.left < 0.2) continue; const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * RAIN.radius, at = { x: r.x + Math.cos(a) * d, y: r.y + Math.sin(a) * d }, q = this.screen(at), i = this.add.image(q.x - 26, q.y - 230, 'arrow').setScale(0.5).setAngle(83).setDepth(879);
+        this.tweens.add({ targets: i, x: q.x, y: q.y - 11, duration: 190, onComplete: () => { i.setDepth(at.x + at.y); this.fx.arrow(look, q.x, q.y - 8, 879, 0.1); this.tweens.add({ targets: i, alpha: 0, delay: 350, duration: 300, onComplete: () => i.destroy() }); } });
+      }
+    }
+  }
+  private flying = new Map<number, Phaser.GameObjects.Image>();
+  private renderArrows(dt: number) {
+    const live = new Set<number>(), look = lookOf(this.world.hero.gear, this.world.hero.kind);
+    for (const a of this.world.arrows) {
+      live.add(a.id); let i = this.flying.get(a.id); const m = this.world.monsters[a.target], from = this.screen(a.from), to = this.screen(m), high = Math.min(60, FOE[m.kind].top * 0.45);
+      const gone = Math.hypot(a.x - a.from.x, a.y - a.from.y), left = Math.hypot(m.x - a.x, m.y - a.y), u = gone / (gone + left || 1), y0 = from.y - 28, y1 = to.y - high, side = to.x < from.x ? -14 : 14, x0 = from.x + side;
+      const x = x0 + (to.x - x0) * u, y = y0 + (y1 - y0) * u, turn = Math.atan2(y1 - y0, to.x - x0);
+      if (!i) { i = this.add.image(x, y, 'arrow').setScale(0.5); this.flying.set(a.id, i); }
+      i.setPosition(x, y).setRotation(turn).setDepth(880); this.fx.arrow(look, x, y, 879, dt);
+    }
+    for (const [id, i] of this.flying) if (!live.has(id)) { i.destroy(); this.flying.delete(id); }
+  }
   private render(dt: number) {
     const w = this.world, h = w.hero, t = this.time.now / 1000;
     this.swing = Math.max(0, this.swing - dt); this.whirl = Math.max(0, this.whirl - dt);
-    const foot = Math.floor(this.me.stride / 3); this.place(this.me, h, dt); if (Math.floor(this.me.stride / 3) !== foot && w.alive && playing()) play('step');
-    const pose = this.swing > 0 ? 6 + Math.min(3, Math.floor((0.26 - this.swing) / 0.065)) : this.whirl > 0 ? 8 : this.me.moving ? Math.floor(this.me.stride) % 6 : STILL, look = lookOf(h.gear), breath = pose === STILL && !calm ? 1 + Math.sin(t * 3) * 0.01 : 1;
+    const foot = Math.floor(this.me.stride / 3); this.place(this.me, h, dt); if (h.roll) { const q = iso(h.roll.ux, h.roll.uy); this.me.flip = q.x > 0; this.me.back = q.y > 6; } if (Math.floor(this.me.stride / 3) !== foot && w.alive && playing()) play('step');
+    const aim = this.aiming(), pose = aim || (this.swing > 0 ? h.kind === 'archer' ? this.swing > 0.12 ? 8 : 9 : 6 + Math.min(3, Math.floor((0.26 - this.swing) / 0.065)) : this.whirl > 0 || h.dash ? 8 : this.me.moving ? Math.floor(this.me.stride) % 6 : STILL), look = lookOf(h.gear, h.kind), breath = pose === STILL && !calm ? 1 + Math.sin(t * 3) * 0.01 : 1;
     const turn = Math.floor(this.whirl / 0.06), flip = this.whirl > 0 ? turn % 2 === 1 : this.me.flip, back = this.whirl > 0 ? turn % 4 > 1 : this.me.back;
-    this.me.sprite.setTexture(heroKey(this, look.armor, back, pose)).setFlipX(flip).setScale(0.5, 0.5 * breath).setAngle(w.alive ? 0 : 82).setAlpha(w.alive ? 1 : 0.75); this.me.shadow.setScale(0.46);
-    const g = grip(pose, back); this.fx.update(dt, look, { x: this.me.x, y: this.me.y, grip: { ...g, y: g.y * breath }, flip, back, tilt: w.alive ? 0 : 82 * Math.PI / 180, depth: h.x + h.y, swing: this.swing > 0 ? 1 - this.swing / 0.26 : 0, alive: w.alive });
+    this.me.sprite.setTexture(heroKey(this, h.kind, look.armor, back, pose)).setFlipX(flip).setScale(0.5, 0.5 * breath).setAngle(w.alive ? 0 : 82).setAlpha(w.alive ? 1 : 0.75); this.me.shadow.setScale(0.46);
+    // A roll turns the whole hero around their middle, bow and all
+    let tilt = w.alive ? 0 : 82 * Math.PI / 180, x = this.me.x, y = this.me.y;
+    if (h.roll) { const way = iso(h.roll.ux, h.roll.uy).x < 0 ? -1 : 1; tilt = way * (1 - h.roll.left / ROLL.reach) * Math.PI * 2; x -= 24 * Math.sin(tilt); y += 24 * Math.cos(tilt) - 24; this.me.sprite.setPosition(x, y).setRotation(tilt); }
+    const g = gripOf(h.kind, pose, back); this.fx.update(dt, look, { x, y, grip: { ...g, y: g.y * breath }, flip, back, tilt, depth: h.x + h.y, swing: this.swing > 0 ? 1 - this.swing / 0.26 : 0, draw: h.kind === 'archer' ? drawOf(pose) : 0, alive: w.alive }); this.renderArrows(dt);
 
     this.renderLoot(t);
-    this.bars.clear(); this.danger(dt);
+    this.bars.clear(); this.danger(dt); this.renderSkills(dt);
     w.monsters.forEach((m, k) => this.renderFoe(m, this.foes[k], dt));
     const target = h.target === null ? null : w.monsters[h.target]; this.clearView(dt, target); this.focus.setVisible(!!target);
     if (target) { const s = this.screen(target); this.focus.setPosition(s.x, s.y).setScale(FOE[target.kind].ring); }
@@ -189,15 +264,20 @@ class Valley extends Phaser.Scene {
     const q = this.input.activePointer, p = c.getWorldPoint(q.x, q.y); this.hover = this.foeAt(p.x, p.y); this.input.setDefaultCursor(this.hover !== null ? 'crosshair' : this.lootAt(p.x, p.y) !== null || this.townAt(p.x, p.y) ? 'pointer' : 'default');
     updateUi(w, this.hover);
   }
+  /** Moves a new loot name up until it covers no other. */
+  private clearLabel(l: Phaser.GameObjects.Text) {
+    const others = [...this.loot.values()].flatMap(v => v.label ?? []).sort((a, b) => b.y - a.y);
+    for (const o of others) if (Math.abs(o.x - l.x) < (o.width + l.width) / 2 + 4 && Math.abs(o.y - l.y) < (o.height + l.height) / 2 + 2) l.y = o.y - (o.height + l.height) / 2 - 2;
+  }
   private renderLoot(t: number) {
     const live = new Set<number>();
     for (const d of this.world.drops) {
       live.add(d.id); const s = this.screen(d); let v = this.loot.get(d.id);
       if (!v) {
-        const named = d.item ? { name: itemName(d.item), color: QUALITY[d.item.quality].color } : d.gem ? { name: gemName(d.gem), color: GEMS[gemKind(d.gem)].color } : d.tool ? TOOLS[d.tool] : null, tint = Phaser.Display.Color.HexStringToColor(named?.color ?? '#ffd35e').color;
-        v = { icon: this.add.image(s.x, s.y - 10, d.item ? `${baseOf(d.item).slot}${baseOf(d.item).tier}` : d.gem ?? d.tool ?? 'gold').setScale(d.item ? 0.32 : 0.24), glow: this.add.image(s.x, s.y, 'ring').setTint(tint).setDepth(-3).setScale(0.36), label: null };
+        const named = d.item ? { name: itemName(d.item), color: QUALITY[d.item.quality].color } : d.gem ? { name: gemName(d.gem), color: GEMS[gemKind(d.gem)].color } : d.tool ? { name: `${TOOLS[d.tool].name}${d.count > 1 ? ` x${d.count}` : ''}`, color: TOOLS[d.tool].color } : null, tint = Phaser.Display.Color.HexStringToColor(named?.color ?? '#ffd35e').color;
+        v = { icon: this.add.image(s.x, s.y - 10, d.item ? `${artOf(baseOf(d.item))}${baseOf(d.item).tier}` : d.gem ?? d.tool ?? 'gold').setScale(d.item ? 0.32 : 0.24), glow: this.add.image(s.x, s.y, 'ring').setTint(tint).setDepth(-3).setScale(0.36), label: null };
         const q = d.item?.quality ?? 0; if (d.item) v.glow.setScale(0.36 + q * 0.04); if (q > 1) v.beam = this.add.image(s.x, s.y + 4, 'beam').setOrigin(0.5, 1).setTint(tint).setBlendMode(Phaser.BlendModes.ADD).setScale([0, 0, 0.36, 0.55, 0.75][q], [0, 0, 0.3, 0.5, 0.75][q]);
-        if (named) { v.label = this.add.text(s.x, s.y - 32, named.name, { fontFamily: '"Alegreya Sans",sans-serif', fontStyle: q ? '800' : '700', fontSize: `${13 + q}px`, color: q ? '#1d120d' : named.color, backgroundColor: q ? named.color : '#2a1c17cc', padding: { x: 6, y: 1 }, resolution: 3 }).setOrigin(0.5).setDepth(880 + q * 0.1); if (d.gem || d.tool || q > 2) { play('treasure'); this.sparks(s.x, s.y - 10, 24, tint); } }
+        if (named) { v.label = this.add.text(s.x, s.y - 32, named.name, { fontFamily: '"Alegreya Sans",sans-serif', fontStyle: q ? '800' : '700', fontSize: `${13 + q}px`, color: q ? '#1d120d' : named.color, backgroundColor: q ? named.color : '#2a1c17cc', padding: { x: 6, y: 1 }, resolution: 3 }).setOrigin(0.5).setDepth(880 + q * 0.1); this.clearLabel(v.label); if (d.gem || d.tool || q > 2) { play('treasure'); this.sparks(s.x, s.y - 10, 24, tint); } }
         this.loot.set(d.id, v);
       }
       v.icon.setDepth(d.x + d.y).setY(s.y - 10 + (calm || d.gold > 0 ? 0 : Math.sin(t * 3 + d.id) * 2)); const a = Math.min(1, d.left / 5); v.icon.setAlpha(a); v.glow.setAlpha(a * 0.8).setVisible(d.gold === 0); v.label?.setAlpha(a); v.beam?.setDepth(d.x + d.y - 0.01).setAlpha(a * (calm ? 0.7 : 0.65 + Math.sin(t * 2.5 + d.id) * 0.15));
@@ -230,6 +310,7 @@ class Valley extends Phaser.Scene {
     const lure = m.kind === 'tiyanak' && m.hidden, pose = lure ? 'cry' : m.windup > 0 || m.cast > 0 || (m.charge && m.charge.wait > 0) ? 6 : m.charge ? 7 : m.cooldown > MONSTERS[m.kind].cooldown * 0.75 && m.mode === 'chase' ? 7 : a.moving ? Math.floor(a.stride) % 6 : 0;
     a.sprite.setTexture(`${m.kind}-${pose}`).setFlipX(a.flip).setScale(0.5 * big).setAngle(dead ? (a.flip ? -80 : 80) : 0).setAlpha(dead ? 1 - m.time / 0.7 : m.time < 0.5 && m.mode === 'idle' ? m.time * 2 : 1); a.shadow.setScale(0.7 * ring);
     if (!dead && top > 120 && a.y > this.me.y && a.y - this.me.y < top && Math.abs(a.x - this.me.x) < ring * 50) a.sprite.setAlpha(0.45);   // never hide the hero behind a giant
+    if (m.stun > 0 && !dead) for (let k = 0; k < 3; k++) { const v = (calm ? 0 : this.time.now / 1000 * 5) + k * 2.1, x = a.x + Math.cos(v) * 13, y = a.y - top - 9 + Math.sin(v) * 4, s = Array.from({ length: 10 }, (_, i) => { const w = i * Math.PI / 5 - Math.PI / 2, r = i % 2 ? 2.2 : 5; return { x: x + Math.cos(w) * r, y: y + Math.sin(w) * r }; }) as Phaser.Math.Vector2[]; this.bars.fillStyle(0xffe08a).fillPoints(s, true).lineStyle(1, 0x2a1c17, 0.8).strokePoints(s, true, true); }
     if (m.charge && m.charge.wait <= 0 && Math.random() < 0.5) this.sparks(a.x, a.y - 4, 1, 0xb9a58a);
     if (a.eyes) { const lurk = m.hidden && !dead; if (lurk) { a.sprite.setAlpha(0.16); a.shadow.setVisible(false); } a.eyes.setPosition(a.x, a.y).setFlipX(a.flip).setDepth(m.x + m.y + 0.01).setAlpha(calm || (this.time.now / 1000 + m.id * 0.7) % 3.4 > 0.14 ? 0.95 : 0); }
     if (!dead && (m.hp < m.maxHp || m.id === this.hover) && !lure) { const w = 34 * Math.max(big, ring * 1.4), y = a.y - top; this.bars.fillStyle(0x2a1c17).fillRect(a.x - w / 2 - 1, y - 1, w + 2, 6).fillStyle(0xcf3d33).fillRect(a.x - w / 2, y, w * Math.max(0, m.hp / m.maxHp), 4); }

@@ -1,22 +1,21 @@
 import type Phaser from 'phaser';
+import type { ClassId } from '../shared/classes';
+import { archer, bowGrip, paintArcher } from './archer';
+import { CLOTH, CREAM, DARK, DEEP, GOLD, HERO_BOX, MAIL, METAL, RED, SHADE, SHINE, SKIN, STILL, bob, elbow, emblem, limb, outline, type ArmorLook, type Grip } from './body';
 import { INK, line, oval, poly, sheet, type Ctx } from './paint';
+
+export { HERO_BOX, STILL, type ArmorLook, type Grip } from './body';
 
 /**
  * The hero: a knight of the valley, in SamValley's own design. Faces right; the client flips the picture to face left.
  * The sword is a separate picture, so it can change with your gear and carry effects.
  */
-export const HERO_BOX = { w: 130, h: 130, foot: 114 };
-/** What the hero wears: -1 is a padded coat, then chainmail, plate, and ever finer full plate for tiers 0 to 5. */
-export type ArmorLook = -1 | 0 | 1 | 2 | 3 | 4 | 5;
-export interface Grip { x: number; y: number; angle: number }
 
-export const STILL = 10;
 /** Where the sword hand is, and which way the blade points, at the four moments of a swing. */
 const SWING = { front: [[-15, -76, -2.5], [9, -78, -1.1], [24, -50, 0.15], [17, -32, 1]], back: [[6, -78, -2.2], [17, -74, -0.9], [27, -50, 0], [21, -34, 0.85]] };
 const REST = { front: [-19, -40, -1.95], back: [18, -40, -1.05] };
 const LUNGE = [-3, 2, 7, 7];
 
-const bob = (pose: number) => pose < 6 ? -Math.abs(Math.cos(pose / 6 * Math.PI * 2)) * 2 : 0;
 const lunge = (pose: number) => pose >= 6 && pose < 10 ? LUNGE[pose - 6] : 0;
 export function grip(pose: number, back: boolean): Grip {
   const side = back ? 'back' : 'front', k = pose >= 6 && pose < 10 ? SWING[side][pose - 6] : REST[side], sway = pose < 6 ? Math.sin(pose / 6 * Math.PI * 2) * 2 : 0;
@@ -28,18 +27,9 @@ export function swingAt(u: number, back: boolean): Grip {
   return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, angle: a.angle + (b.angle - a.angle) * f };
 }
 
-const SKIN = '#c98f66', SHADE = '#9c6643', STEEL = '#aeb8bf', DARK = '#707c87', SHINE = '#e6ecee', GOLD = '#f0b93a', RED = '#b92f38', DEEP = '#7d1f2e', CREAM = '#f7e8c9', CLOTH = '#5f5148', MAIL = '#87919a';
-/** Metal colors for each armor: plain iron, chain, bright steel, mist-touched plate, dark pine, spirit silver, and ember black. */
-const METAL = { [-1]: ['#8f8a82', '#625d58', '#bdb7ad'], 0: [STEEL, DARK, SHINE], 1: ['#c3ccd1', '#7c8993', '#f3f7f7'], 2: ['#7f93a6', '#4c5d72', '#c8f0e8'], 3: ['#557263', '#2f4339', '#b5e2bd'], 4: ['#d3cbea', '#8a7bb3', '#ffffff'], 5: ['#574a59', '#2d2432', '#ffb87a'] } as const;
 /** Cape, plume, trim and glow of each armor. */
 const RED_SET = { cloth: RED, deep: DEEP, trim: GOLD, glow: '#8fe3d2' };
 const theme = (a: ArmorLook) => a === 3 ? { cloth: '#2f7a50', deep: '#1c4a33', trim: '#d8c27a', glow: '#ffe066' } : a === 4 ? { cloth: '#6350ad', deep: '#3d3178', trim: '#f0f3fa', glow: '#c3b2ff' } : a === 5 ? { cloth: '#d4501c', deep: '#862811', trim: GOLD, glow: '#ff9a2e' } : RED_SET;
-const limb = (c: Ctx, w: number, a: number[], b: number[], d: number[], main: string, shade: string) => { line(c, INK, w + 2.5, [...a, ...b, ...d]); line(c, shade, w, [...a, ...b, ...d]); line(c, main, w * 0.7, [a[0] - 0.9, a[1], b[0] - 0.9, b[1], d[0] - 0.9, d[1]]); };
-/** Bends an arm of two equal parts so that it reaches from shoulder to hand. */
-function elbow(s: number[], h: number[], dir: number) { const dx = h[0] - s[0], dy = h[1] - s[1], d = Math.hypot(dx, dy) || 1, k = Math.sqrt(Math.max(0, 15 * 15 - d * d / 4)) * dir; return [s[0] + dx / 2 - dy / d * k, s[1] + dy / 2 + dx / d * k]; }
-const outline = (c: Ctx, w: number, p: number[]) => { c.strokeStyle = INK; c.lineWidth = w; c.lineJoin = 'round'; c.beginPath(); for (let i = 0; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.closePath(); c.stroke(); };
-/** The valley's emblem: a five-pointed lantern star. */
-const emblem = (c: Ctx, x: number, y: number, r: number, col: string) => { const p: number[] = []; for (let k = 0; k < 10; k++) { const a = k * Math.PI / 5 - Math.PI / 2, q = k % 2 ? r * 0.45 : r; p.push(x + Math.cos(a) * q, y + Math.sin(a) * q); } poly(c, col, p); };
 
 function shield(c: Ctx, x: number, y: number, back: boolean, armor: ArmorLook) {
   const { cloth, deep, trim } = theme(armor);
@@ -111,10 +101,20 @@ function knight(c: Ctx, pose: number, back: boolean, armor: ArmorLook) {
 }
 
 /** The picture for this armor, side and pose. Each armor is painted the first time it is needed. */
-export function heroKey(s: Phaser.Scene, armor: ArmorLook, back: boolean, pose: number) {
-  const name = (b: boolean, p: number) => `hero${armor}-${b ? 'b' : 'f'}-${p}`;
-  if (!s.textures.exists(name(back, pose))) for (const b of [false, true]) for (let p = 0; p <= STILL; p++) sheet(s, name(b, p), HERO_BOX.w, HERO_BOX.h, c => { c.translate(HERO_BOX.w / 2, HERO_BOX.foot); knight(c, p, b, armor); });
+export function heroKey(s: Phaser.Scene, kind: ClassId, armor: ArmorLook, back: boolean, pose: number) {
+  const name = (b: boolean, p: number) => `${kind}${armor}-${b ? 'b' : 'f'}-${p}`, paint = kind === 'archer' ? archer : knight;
+  if (!s.textures.exists(name(back, pose))) for (const b of [false, true]) for (let p = 0; p <= STILL; p++) sheet(s, name(b, p), HERO_BOX.w, HERO_BOX.h, c => { c.translate(HERO_BOX.w / 2, HERO_BOX.foot); paint(c, p, b, armor); });
   return name(back, pose);
+}
+/** Where this character holds their weapon. */
+export const gripOf = (kind: ClassId, pose: number, back: boolean) => kind === 'archer' ? bowGrip(pose, back) : grip(pose, back);
+
+const portraits = new Map<string, string>();
+/** A picture of a character for the menus. */
+export function heroPortrait(kind: ClassId, armor: ArmorLook) {
+  const key = kind + armor; let url = portraits.get(key);
+  if (!url) { const e = document.createElement('canvas'); e.width = e.height = 240; const c = e.getContext('2d')!; c.scale(2, 2); c.translate(60, 112); if (kind === 'knight') knight(c, STILL, false, armor); else paintArcher(c, armor); portraits.set(key, url = e.toDataURL()); }
+  return url;
 }
 
 /* ---------- Swords, pointing right, held at (0, 0) ---------- */

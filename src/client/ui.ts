@@ -1,8 +1,11 @@
 import { setupBag, updateBag } from './bag';
 import { setupShop, updateShop } from './shop';
+import { setupHeroes, updateHeroes } from './heroes';
+import { CLASSES, CLASS_IDS, readyClasses } from '../shared/classes';
 import { LEVELS, type SwordFx } from './effects';
+import { setupSkills, updateSkills, useSkill } from './skillbar';
 import { loadSound, onCloud, startOver, store, storeEffects, storeSound } from './store';
-import { HERO, LEVEL_CAP, MONSTERS, STAT_INFO, XP_TO_NEXT, type Stat } from '../shared/data';
+import { FIGHT, HERO, LEVEL_CAP, MONSTERS, STAT_INFO, XP_TO_NEXT, type Stat } from '../shared/data';
 import type { Zone } from '../shared/map';
 import type { World } from '../shared/world';
 import { applySound, play, sound, startSound } from './sound';
@@ -26,25 +29,25 @@ export function zone(z: Zone, level: number) {
   banner(p.name); if (p.hint) log(level < p.level ? p.warning : p.hint, level < p.level ? '#ff9d8a' : '#ffd35e');
 }
 /** What the village elder says, depending on how far you have come. */
-export const advice = (level: number) => level < 3 ? 'The boars west of town are a good start. Sell what you do not need to Aling Rosa.' : level < 5 ? 'Three gems of one kind make a better one. Refined gear has a socket for it.' : level < 9 ? 'Take the trail east to the pine forest. A sigbin you have hurt will come at you from behind.' : level < 12 ? 'When a tikbalang stops and lowers its head, step aside. It cannot turn.' : 'The kapre waits past the grove. Carry tonics, and never stand where his embers fall.';
+export const advice = (level: number) => level < 3 ? 'The boars west of town are a good start. Sell what you do not need to Aling Rosa.' : level < 5 ? 'Three gems of one kind make a better one. Refined gear has a socket for it.' : level < 9 ? 'Take the trail east to the pine forest. A sigbin you have hurt will come at you from behind.' : level < 12 ? 'When a tikbalang stops and lowers its head, step aside. It cannot turn.' : 'The kapre waits past the grove. Carry tonics, never stand where his embers fall, and roll or step aside when he runs at you.';
 export const playing = () => $('help').hidden && $('moved').hidden;
 
 export function setupUi(world: World, returning: boolean, fx: SwordFx) {
-  const showFx = () => { $('effects').textContent = `Sword effects: ${fx.level}`; }; showFx();
+  const showFx = () => { $('effects').textContent = `Weapon effects: ${fx.level}`; }; showFx();
   $('effects').addEventListener('click', () => { fx.level = LEVELS[(LEVELS.indexOf(fx.level) + 1) % LEVELS.length]; storeEffects(fx.level); showFx(); });
-  setupBag(world, () => keep(world)); setupShop(world, () => keep(world));
-  $('play').textContent = returning ? `Continue at level ${world.hero.level}` : 'Enter the valley'; ($('play') as HTMLButtonElement).disabled = false;
+  setupBag(world, () => keep(world)); setupShop(world, () => keep(world)); setupHeroes(world, kind => { keep(world); banner(`Playing as ${CLASSES[kind].name}`); });
+  $('play').textContent = returning ? `Continue as level ${world.hero.level} ${CLASSES[world.hero.kind].name}` : 'Enter the valley'; ($('play') as HTMLButtonElement).disabled = false;
   onCloud(s => {
     text('cloud', { guest: 'Playing as a guest. Your hero is kept in this browser only.', saved: 'Your hero is saved to your account.', saving: 'Saving to your account...', offline: 'Could not reach your account. Your progress is kept here and sent later.', conflict: 'Your hero was opened somewhere else.' }[s]);
     text('openAccount', s === 'guest' ? 'Save online with an account' : 'Account'); $('moved').hidden = s !== 'conflict';
   });
   for (const s of Object.keys(STAT_INFO) as Stat[]) {
     const row = document.createElement('div'); row.className = 'row';
-    row.innerHTML = `<span>${s[0].toUpperCase() + s.slice(1)}<small>${STAT_INFO[s]}</small></span><b id="v-${s}"></b><button id="add-${s}" aria-label="Add a point to ${s}">+</button>`;
+    row.innerHTML = `<span>${s[0].toUpperCase() + s.slice(1)}<small id="i-${s}"></small></span><b id="v-${s}"></b><button id="add-${s}" aria-label="Add a point to ${s}">+</button>`;
     $('rows').append(row); $(`add-${s}`).addEventListener('click', () => { world.spend(s); keep(world); });
   }
-  const panels = ['shop', 'bag', 'stats', 'sounds'], toggle = (id: string) => { const show = $(id).hidden; for (const p of panels) $(p).hidden = p !== id || !show; play('click'); };
-  const stats = () => { toggle('stats'); $('sure').hidden = true; $('restart').hidden = false; }, bag = () => toggle('bag');
+  const panels = ['shop', 'bag', 'stats', 'sounds', 'heroes'], toggle = (id: string) => { const show = $(id).hidden; for (const p of panels) $(p).hidden = p !== id || !show; play('click'); };
+  const stats = () => { toggle('stats'); $('sure').hidden = true; $('restart').hidden = false; text('erases', CLASS_IDS.filter(k => world.character(k)).length > 1 ? 'This erases all your characters, gold and gear for good.' : 'This erases your level, gold and gear for good.'); }, bag = () => toggle('bag');
   const volumes = ['music', 'effects'] as const, input = (k: string) => $(`vol-${k}`) as HTMLInputElement;
   const showSound = () => { $('sound').querySelector('b')!.textContent = sound.on ? 'Sound' : 'Muted'; text('mute', sound.on ? 'Mute all sound' : 'Turn sound on'); for (const k of volumes) { input(k).value = `${Math.round(sound[k] * 100)}`; text(`show-${k}`, `${Math.round(sound[k] * 100)}%`); } };
   const heard = () => { applySound(); storeSound(sound); showSound(); }, mute = () => { sound.on = !sound.on; heard(); };
@@ -53,14 +56,16 @@ export function setupUi(world: World, returning: boolean, fx: SwordFx) {
   for (const type of ['pointerdown', 'keydown']) window.addEventListener(type, () => { if (playing()) startSound(); });
   const drink = () => { if (!world.drink() && world.alive && !world.hero.tonics) log('No tonics left. The town shop sells them.', '#ff9d8a'); };
   const press = (id: string, f: () => void) => $(id).addEventListener('click', e => { (e.currentTarget as HTMLElement).blur(); f(); });
-  press('spin', () => { if (playing()) world.spin(); }); press('tonic', () => { if (playing()) drink(); }); press('openStats', stats); press('openBag', bag);
+  setupSkills(world, playing); press('tonic', () => { if (playing()) drink(); }); press('openStats', stats); press('openBag', bag); press('openHeroes', () => toggle('heroes'));
+  let chosen = false;   // a new player picks a character once
   press('restart', () => { $('sure').hidden = false; $('restart').hidden = true; }); press('keep', () => { $('sure').hidden = true; $('restart').hidden = false; }); press('erase', () => void startOver().then(ok => { if (!ok) log('Could not reach your account, so nothing was erased.', '#ff9d8a'); }));
   for (const b of document.querySelectorAll('.close')) b.addEventListener('click', () => { b.closest('section')!.hidden = true; play('click'); });
   press('openAccount', () => { $('stats').hidden = true; $('play').textContent = 'Keep playing'; $('help').hidden = false; }); press('reload', () => location.reload()); press('sound', () => toggle('sounds')); press('mute', mute);
-  press('play', () => { $('help').hidden = true; startSound(); if ($('play').textContent !== 'Keep playing') banner('The Rice Terraces'); });
+  press('play', () => { $('help').hidden = true; startSound(); if ($('play').textContent !== 'Keep playing') banner('The Rice Terraces'); if (!returning && !chosen && readyClasses().length > 1) { chosen = true; toggle('heroes'); } });
   window.addEventListener('keydown', e => {
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || !playing()) return;
-    if (e.code === 'Space' || e.code === 'Digit1') { e.preventDefault(); world.spin(); }
+    if (e.code === 'Space') { e.preventDefault(); useSkill(0); }
+    const n = /^(?:Digit|Numpad)([1-9])$/.exec(e.code); if (n) useSkill(+n[1] - 1);
     if (e.code === 'KeyQ') drink();
     if (e.code === 'KeyC') stats();
     if (e.code === 'KeyB') bag();
@@ -73,10 +78,10 @@ export function updateUi(world: World, hover: number | null) {
   const h = world.hero, cap = h.level >= LEVEL_CAP;
   text('level', `${h.level}`); fill('hp', h.hp / world.maxHp); text('hpText', `${Math.ceil(h.hp)} / ${world.maxHp}`);
   fill('xp', cap ? 1 : h.xp / XP_TO_NEXT[h.level]); text('xpText', cap ? 'Highest level for now' : `XP ${h.xp} / ${XP_TO_NEXT[h.level]}`);
-  $('spinCover').style.transform = `scaleY(${h.spinIn / HERO.spin.cooldown})`;
-  $('tonicCover').style.transform = `scaleY(${h.tonicIn / HERO.tonic.cooldown})`; text('tonics', `${h.tonics}`); updateShop();
+  updateSkills();
+  $('tonicCover').style.transform = `scaleY(${h.tonicIn / HERO.tonic.cooldown})`; text('tonics', `${h.tonics}`); updateShop(); updateHeroes(); text('heroName', CLASSES[h.kind].name);
   $('openStats').classList.toggle('new', h.points > 0); text('points', h.points ? `${h.points} points to spend` : 'Level up to earn points');
-  for (const s of Object.keys(STAT_INFO) as Stat[]) { text(`v-${s}`, `${h.stats[s]}`); ($(`add-${s}`) as HTMLButtonElement).disabled = h.points < 1; }
+  for (const s of Object.keys(STAT_INFO) as Stat[]) { text(`v-${s}`, `${h.stats[s]}`); text(`i-${s}`, FIGHT[h.kind].stats[s]); ($(`add-${s}`) as HTMLButtonElement).disabled = h.points < 1; }
   const me = world.totals; const extra = [me.lifeSteal ? `Life steal ${+(me.lifeSteal * 100).toFixed(1)}%.` : '', me.xpBonus ? `Bonus XP ${+(me.xpBonus * 100).toFixed(1)}%.` : ''].filter(Boolean).join(' ');
   text('totals', `Attack ${me.attack.toFixed(0)}, ${me.attackSpeed.toFixed(2)} hits a second, ${(me.crit * 100).toFixed(0)}% critical. Defense ${me.defense.toFixed(0)}, blocks ${(me.blocked * 100).toFixed(0)}% of damage. ${extra}`.trim());
   if (!$('bag').hidden) updateBag();

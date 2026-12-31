@@ -1,4 +1,5 @@
-import { BASES, SLOTS, baseOf, type BaseId, type Item } from './items';
+import type { ClassId } from './classes';
+import { BASES, SLOTS, baseOf, type Base, type BaseId, type Item } from './items';
 import { plusSpent } from './tools';
 
 /** Everything the town shop buys and sells. Change the prices here. */
@@ -15,9 +16,9 @@ export const SHOP = {
 export const sellPrice = (i: Item) => Math.round((4 + baseOf(i).level * 4) * SHOP.quality[i.quality]) + plusSpent(i) * SHOP.plusBack;
 export const buyPrice = (i: Item) => sellPrice(i) * SHOP.markup;
 /** For each slot, the best gear a hero of this level can wear: a Plain one, and a Refined one with a socket. */
-export function stock(level: number): Item[] {
+export function stock(level: number, kind: ClassId = 'knight'): Item[] {
   return SLOTS.flatMap(slot => {
-    const base = (Object.keys(BASES) as BaseId[]).filter(k => BASES[k].slot === slot && BASES[k].level <= level).sort((a, b) => BASES[b].level - BASES[a].level)[0];
+    const base = (Object.keys(BASES) as BaseId[]).filter(k => BASES[k].slot === slot && ((BASES[k] as Base).for ?? kind) === kind && BASES[k].level <= level).sort((a, b) => BASES[b].level - BASES[a].level)[0];
     return [0, 1].map(q => ({ id: `shop-${base}-${q}`, base, quality: q, roll: 1, sockets: q, gems: [] }));
   });
 }

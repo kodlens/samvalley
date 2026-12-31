@@ -1,4 +1,5 @@
 import type Phaser from 'phaser';
+import { paintBows } from './archer';
 import { paintSwords } from './hero';
 import { INK, line, oval, poly, sheet, type Ctx } from './paint';
 import { paintGrove } from './grove';
@@ -159,7 +160,7 @@ function boar(c: Ctx, pose: number, alpha: boolean) {
 export function paintAll(s: Phaser.Scene, m: GameMap) {
   for (let k = 0; k < LAND.pieces; k++) paintLand(s, m, k);
   paintProps(s); paintSigbin(s); paintGrove(s);
-  paintSwords(s);
+  paintSwords(s); paintBows(s);
   for (const kind of ['boar', 'alpha']) for (let p = 0; p < 8; p++) sheet(s, `${kind}-${p}`, FOE.boar.w, FOE.boar.h, c => { c.translate(FOE.boar.w / 2, FOE.boar.foot); boar(c, p, kind === 'alpha'); });
   sheet(s, 'shadow', 60, 30, c => oval(c, '#1c241e', 30, 15, 27, 12));
   // A soft shaft of light over Unique, Elite and Epic loot, taller for the better ones

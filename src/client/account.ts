@@ -1,6 +1,7 @@
 import { arrived, heroOf, supabase } from './cloud';
 import { asked, copyOf, guestHero, playAs, remember, remembered, deviceId } from './store';
 import { plan } from './sync';
+import { CLASSES, CLASS_IDS } from '../shared/classes';
 import type { Save } from '../shared/save';
 
 /** The account part of the title screen: log in, sign up, log out, and choosing between two heroes. */
@@ -31,7 +32,7 @@ function pick<T>(question: string, options: { label: string; value: T }[]): Prom
     show('choice', true); show('tips', false); show('play', false); show('account', false);
   });
 }
-const about = (s: Save) => `level ${s.level}, ${s.gold} gold`;
+const about = (s: Save) => `${CLASS_IDS.flatMap(k => s.heroes[k] ? [`level ${s.heroes[k].level} ${CLASSES[k].name}`] : []).join(' and ')}, ${s.gold} gold`;
 
 function setup() {
   const form = (on: boolean) => { show('login', on); show('tips', !on); show('showLogin', !on); say(''); if (on) $('email').focus(); };

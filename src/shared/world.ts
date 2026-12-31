@@ -1,10 +1,12 @@
-import { HERO, MONSTERS, MONSTER_AI, PACKS, type MonsterKind, type Pack, type Stat } from './data';
+import { ARROW_SPEED, FIGHT, HERO, MONSTERS, MONSTER_AI, PACKS, type MonsterKind, type Pack, type Stat } from './data';
+import { CLASSES, CLASS_IDS, type ClassId } from './classes';
 import { CAMP, COUNTER, START, buildMap, canStep, findPath, lineClear, type GameMap, type Point } from './map';
 import { GEM_RULES, addGems, countGems, gemGrade, gemKind, nextGem, rollGem, type GemId, type GemKind, type Pouch } from './gems';
-import { BASES, LOOT, baseOf, plusOf, rollItem, type Gear, type Item, type Slot } from './items';
+import { BASES, LOOT, QUALITY, baseOf, fits, plusOf, rollItem, type Gear, type Item, type Slot } from './items';
 import { gainXp, heroTotals, monsterStats, rollDamage, xpFor, type Rng, type Stats } from './rules';
-import type { Save } from './save';
+import { heroIn, type HeroSave, type Save } from './save';
 import { TOOLS, TOOL_RULES, addTools, chiselFor, countTools, nextLevel, nextPlus, rollTool, type ToolBox, type ToolId } from './tools';
+import { BASH, DASH, GUARD, POWER, RAIN, ROLL, SKILLS, SPIN, TRIPLE, type SkillId } from './skills';
 import { SHOP, buyPrice, sellPrice, stock } from './shop';
 
 /**
@@ -12,14 +14,30 @@ import { SHOP, buyPrice, sellPrice, stock } from './shop';
  * The client sends it commands and draws what it says. Later a server can run this same file.
  */
 export interface Hero extends Point {
+  /** Which character this is. Gold, pouch, tools and tonics are shared with the player's other ones. */
+  kind: ClassId;
   level: number; xp: number; points: number; stats: Stats; hp: number;
-  path: Point[]; target: number | null; attackIn: number; spinIn: number; sinceHurt: number; deadFor: number;
+  path: Point[]; target: number | null; attackIn: number; /** How long the hero has stood still, aiming at the target. */ aim: number; sinceHurt: number; deadFor: number;
   gold: number; bag: Item[]; gear: Gear; pouch: Pouch; tools: ToolBox; pick: number | null; tonics: number; tonicIn: number;
+  /** Seconds until each skill can be used again. */
+  cool: Partial<Record<SkillId, number>>;
+  /** The roll she is in: which way, and how many tiles are left. */
+  roll: { ux: number; uy: number; left: number } | null;
+  /** The Shield Rush he is in: at whom, how many tiles he may still run, and whom he already hit. */
+  dash: { target: number; left: number; hit: number[] } | null;
+  /** Seconds left of Iron Guard. */
+  guard: number;
 }
 /** A burning ember on its way down. Whoever still stands in the circle when it lands gets hurt. */
 export interface Ember extends Point { radius: number; left: number; wait: number; damage: number; from: number }
-/** Something lying on the ground: an item, a gem, a tool or some gold. */
-export interface Drop extends Point { id: number; item: Item | null; gem: GemId | null; tool: ToolId | null; gold: number; left: number }
+/** An arrow in the air. It follows its target, and is lost if the target disappears. */
+export interface Arrow extends Point { id: number; from: Point; target: number }
+/** An arrow from a skill. It flies straight on. Power Shot goes through everything it hits. */
+export interface Bolt extends Point { id: number; skill: 'power' | 'triple'; ux: number; uy: number; left: number; hit: number[] }
+/** Arrows falling on one place. */
+export interface Rain extends Point { left: number; next: number }
+/** Something lying on the ground: an item, a gem, some of one tool or some gold. */
+export interface Drop extends Point { id: number; item: Item | null; gem: GemId | null; tool: ToolId | null; count: number; gold: number; left: number }
 export interface Monster extends Point {
   id: number; kind: MonsterKind; level: number; hp: number; maxHp: number; home: Point; pack: Pack;
   mode: 'idle' | 'chase' | 'return' | 'dead'; wait: number; goal: Point | null; path: Point[]; replan: number;
@@ -28,18 +46,25 @@ export interface Monster extends Point {
   skill: number; cast: number; charge: { wait: number; run: number; ux: number; uy: number; hit: boolean } | null;
   /** For those that hide: lying in wait, seconds left out of sight, and whether it has slipped away in this fight. */
   hidden: boolean; slip: number; slipped: boolean;
+  /** Seconds since it could last reach the hero, and whether it has lost patience and runs. */
+  away: number; rush: boolean;
+  /** Seconds it cannot do anything. */
+  stun: number;
 }
 export type GameEvent =
-  | { type: 'swing'; at: Point } | { type: 'spin' }
+  | { type: 'swing'; at: Point } | { type: 'skill'; id: SkillId; at: Point } | { type: 'patter'; at: Point } | { type: 'dodge' }
   | { type: 'hit'; id: number; amount: number; crit: boolean } | { type: 'kill'; id: number; xp: number }
   | { type: 'hurt'; amount: number; id: number } | { type: 'level'; level: number } | { type: 'death' } | { type: 'respawn' }
-  | { type: 'took'; item: Item | null; gem: GemId | null; tool: ToolId | null; gold: number } | { type: 'full' }
-  | { type: 'wake'; id: number } | { type: 'slip'; id: number } | { type: 'aim'; id: number } | { type: 'throw'; id: number } | { type: 'land'; at: Point; radius: number } | { type: 'drink' };
+  | { type: 'took'; item: Item | null; gem: GemId | null; tool: ToolId | null; count: number; gold: number } | { type: 'full' }
+  | { type: 'wake'; id: number } | { type: 'slip'; id: number } | { type: 'aim'; id: number } | { type: 'throw'; id: number } | { type: 'hurry'; id: number } | { type: 'stun'; id: number } | { type: 'land'; at: Point; radius: number } | { type: 'drink' };
 
 const gap = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 /** Can it be seen and hit right now? */
 export const present = (m: Monster) => m.mode !== 'dead' && m.slip <= 0;
 export const inCamp = (p: Point) => gap(p, CAMP) < CAMP.radius;
+
+/** A character nobody has played yet. */
+const newHero = (): HeroSave => ({ level: 1, xp: 0, points: 0, stats: { strength: HERO.startStat, agility: HERO.startStat, vitality: HERO.startStat }, bag: [], gear: {} });
 
 export class World {
   readonly map: GameMap = buildMap();
@@ -48,24 +73,43 @@ export class World {
   events: GameEvent[] = [];
   drops: Drop[] = [];
   embers: Ember[] = [];
+  arrows: Arrow[] = [];
+  bolts: Bolt[] = [];
+  rains: Rain[] = [];
   private made = 0;          // items created so far, used to give each a unique id
   private dry = 0;           // kills since gear last dropped
   private gemDry = 0;        // kills since a gem last dropped
   private dropId = 0;
+  private arrowId = 0;
+  private ahead: Point = { x: 0, y: 1 };   // which way the hero last walked
+  private resting: Save['heroes'] = {};   // the characters not being played right now
 
   constructor(private rng: Rng = Math.random, save: Save | null = null) {
-    const stats: Stats = save ? { ...save.stats } : { strength: HERO.startStat, agility: HERO.startStat, vitality: HERO.startStat };
+    const kind = save?.playing ?? 'knight', mine = structuredClone(save ? heroIn(save) : newHero()); this.resting = structuredClone(save?.heroes ?? {}); delete this.resting[kind];
     this.made = save?.made ?? 0; this.dry = save?.dry ?? 0; this.gemDry = save?.gemDry ?? 0;
-    this.hero = { ...START, level: save?.level ?? 1, xp: save?.xp ?? 0, points: save?.points ?? 0, stats, hp: 1, gold: save?.gold ?? 0, bag: [...(save?.bag ?? [])], gear: { ...save?.gear }, pouch: { ...save?.pouch }, tools: { ...save?.tools }, pick: null, tonics: save?.tonics ?? HERO.tonic.start, tonicIn: 0, path: [], target: null, attackIn: 0, spinIn: 0, sinceHurt: 99, deadFor: 0 };
+    this.hero = { ...START, kind, ...mine, hp: 1, gold: save?.gold ?? 0, pouch: { ...save?.pouch }, tools: { ...save?.tools }, pick: null, tonics: save?.tonics ?? HERO.tonic.start, tonicIn: 0, path: [], target: null, attackIn: 0, aim: 0, cool: {}, roll: null, dash: null, guard: 0, sinceHurt: 99, deadFor: 0 };
     this.hero.hp = this.maxHp;
     for (const pack of PACKS) for (let i = 0; i < pack.count; i++) {
       const s = monsterStats(pack.kind, pack.level), at = this.spot(pack);
-      this.monsters.push({ ...at, id: this.monsters.length, kind: pack.kind, level: pack.level, hp: s.health, maxHp: s.health, home: at, pack, mode: 'idle', wait: this.rng() * 3, goal: null, path: [], replan: 0, windup: 0, cooldown: 0, time: 0, skill: 1, cast: 0, charge: null, hidden: !!MONSTERS[pack.kind].hides, slip: 0, slipped: false });
+      this.monsters.push({ ...at, id: this.monsters.length, kind: pack.kind, level: pack.level, hp: s.health, maxHp: s.health, home: at, pack, mode: 'idle', wait: this.rng() * 3, goal: null, path: [], replan: 0, windup: 0, cooldown: 0, time: 0, skill: 1, cast: 0, charge: null, hidden: !!MONSTERS[pack.kind].hides, slip: 0, slipped: false, away: 0, rush: false, stun: 0 });
     }
   }
-  get totals() { return heroTotals(this.hero.level, this.hero.stats, this.hero.gear); }
+  get totals() { return heroTotals(this.hero.level, this.hero.stats, this.hero.gear, this.hero.kind); }
   get maxHp() { return this.totals.maxHp; }
   get alive() { return this.hero.hp > 0; }
+
+  /* ---- Characters ---- */
+  private pack(): HeroSave { const h = this.hero; return structuredClone({ level: h.level, xp: h.xp, points: h.points, stats: h.stats, bag: h.bag, gear: h.gear }); }
+  /** One of the player's characters, or null if it was never played. */
+  character(kind: ClassId): HeroSave | null { return kind === this.hero.kind ? this.hero : this.resting[kind] ?? null; }
+  get inTown() { return this.alive && inCamp(this.hero); }
+  /** Play as another character. Only in town, where nothing can attack. */
+  switchTo(kind: ClassId): boolean {
+    const h = this.hero; if (kind === h.kind || !CLASSES[kind].ready || !this.inTown) return false;
+    this.resting[h.kind] = this.pack(); const next = this.resting[kind] ?? newHero(); delete this.resting[kind];
+    Object.assign(h, { kind, ...next, path: [], target: null, pick: null, attackIn: 0, aim: 0, cool: {}, roll: null, dash: null, guard: 0, sinceHurt: 99, deadFor: 0 }); h.hp = this.maxHp; this.arrows = []; this.bolts = []; this.rains = [];
+    return true;
+  }
 
   /* ---- Commands from the player ---- */
   moveTo(p: Point) { if (!this.alive) return; this.hero.target = null; this.hero.pick = null; this.hero.path = findPath(this.map, this.hero, p); }
@@ -78,7 +122,7 @@ export class World {
   /** Wear an item from the bag. Whatever was worn goes back into the same bag space. */
   equip(id: string): boolean {
     const h = this.hero, at = h.bag.findIndex(i => i.id === id), item = h.bag[at];
-    if (!item || !this.alive || baseOf(item).level > h.level) return false;
+    if (!item || !this.alive || baseOf(item).level > h.level || !fits(item, h.kind)) return false;
     const slot = baseOf(item).slot, old = h.gear[slot], share = h.hp / this.maxHp;
     h.bag.splice(at, 1, ...(old ? [old] : [])); h.gear[slot] = item; h.hp = Math.max(1, this.maxHp * share);
     return true;
@@ -147,7 +191,7 @@ export class World {
   buyTool(id: ToolId): boolean { if (!TOOLS[id].price || !this.pay(TOOLS[id].price)) return false; addTools(this.hero.tools, id, 1); return true; }
   /** `id` is one of the items the shop shows for the hero's level. */
   buyGear(id: string): boolean {
-    const h = this.hero, item = stock(h.level).find(i => i.id === id); if (!item || h.bag.length >= LOOT.bagSize || !this.pay(buyPrice(item))) return false;
+    const h = this.hero, item = stock(h.level, h.kind).find(i => i.id === id); if (!item || h.bag.length >= LOOT.bagSize || !this.pay(buyPrice(item))) return false;
     h.bag.push({ ...item, id: `i${++this.made}` }); return true;
   }
   /** Sells something from the bag. Gems inside it go back to the pouch. Returns the gold earned. */
@@ -160,22 +204,71 @@ export class World {
   get plainGear() { return this.hero.bag.filter(i => i.quality === 0 && !plusOf(i)); }
   sellPlain(): number { return this.plainGear.reduce((n, i) => n + this.sell(i.id), 0); }
   toSave(): Save {
-    const h = this.hero;
-    return { version: 3, level: h.level, xp: h.xp, points: h.points, stats: { ...h.stats }, gold: h.gold, bag: structuredClone(h.bag), gear: structuredClone(h.gear), made: this.made, dry: this.dry, pouch: { ...h.pouch }, gemDry: this.gemDry, tonics: h.tonics, tools: { ...h.tools } };
+    const h = this.hero, all = { ...structuredClone(this.resting), [h.kind]: this.pack() } as Save['heroes'], heroes: Save['heroes'] = {}; for (const k of CLASS_IDS) if (all[k]) heroes[k] = all[k];   // always in the same order, so equal saves look equal
+    return { version: 4, playing: h.kind, heroes, gold: h.gold, made: this.made, dry: this.dry, pouch: { ...h.pouch }, gemDry: this.gemDry, tonics: h.tonics, tools: { ...h.tools } };
   }
   spend(stat: Stat) {
     const h = this.hero; if (h.points < 1 || !this.alive) return;
     const before = this.maxHp; h.points--; h.stats[stat]++; h.hp += this.maxHp - before;
   }
-  spin() {
-    const h = this.hero; if (!this.alive || h.spinIn > 0) return;
-    h.spinIn = HERO.spin.cooldown; this.events.push({ type: 'spin' });
-    for (const m of this.monsters) if (present(m) && gap(h, m) < HERO.spin.radius + MONSTERS[m.kind].radius && lineClear(this.map, h, m, 0)) this.strike(m, HERO.spin.multiplier);
+
+  /* ---- Skills ---- */
+  /** Has this hero learned the skill, and is it ready again? */
+  ready(id: SkillId) { const h = this.hero, s = SKILLS[id]; return this.alive && !h.roll && !h.dash && s.for === h.kind && h.level >= s.level && !h.cool[id]; }
+  /** The monster a skill goes for: the one being fought, or else the nearest, attackers first. */
+  private aimFor(reach: number, body = 0): Monster | null {
+    const h = this.hero, can = (m: Monster) => present(m) && gap(m, h) < reach + MONSTERS[m.kind].radius * body && lineClear(this.map, h, m, 0), t = h.target === null ? null : this.monsters[h.target]; if (t && can(t)) return t;
+    const rank = (m: Monster) => gap(m, h) + (m.mode === 'chase' ? 0 : 100); return this.monsters.filter(m => !m.hidden && can(m)).sort((a, b) => rank(a) - rank(b))[0] ?? null;
+  }
+  /** Use a skill. Returns false, and costs nothing, if it is not ready or there is nothing to shoot at. */
+  use(id: SkillId): boolean {
+    const h = this.hero; if (!this.ready(id)) return false; let at: Point = { x: h.x, y: h.y };
+    if (id === 'spin') { this.start(id, at); for (const m of this.monsters) if (present(m) && gap(h, m) < SPIN.radius + MONSTERS[m.kind].radius && lineClear(this.map, h, m, 0)) this.strike(m, SPIN.damage); return true; }
+    if (id === 'roll') { this.startRoll(); this.start(id, at); return true; }
+    if (id === 'guard') { h.guard = GUARD.time; this.start(id, at); return true; }
+    if (id === 'bash' || id === 'dash') {
+      const m = id === 'bash' ? this.aimFor(BASH.reach, 1) : this.aimFor(DASH.reach); if (!m) return false;
+      h.target = m.id; h.pick = null; h.path = []; this.start(id, { x: m.x, y: m.y }); if (id === 'dash') { h.dash = { target: m.id, left: DASH.reach + 1, hit: [] }; return true; }
+      h.attackIn = Math.max(h.attackIn, 0.3); this.stun(m); this.strike(m, BASH.damage); return true;
+    }
+    const m = this.aimFor({ power: POWER, triple: TRIPLE, rain: RAIN }[id].reach); if (!m) return false;
+    at = { x: m.x, y: m.y }; h.target = m.id; h.pick = null; h.path = []; h.attackIn = Math.max(h.attackIn, 0.55); this.start(id, at);
+    if (id === 'rain') { this.rains.push({ ...at, left: RAIN.time, next: 0.3 }); return true; }
+    const a = Math.atan2(at.y - h.y, at.x - h.x); for (const turn of id === 'triple' ? [-TRIPLE.spread, 0, TRIPLE.spread] : [0]) this.bolts.push({ id: this.arrowId++, skill: id, x: h.x, y: h.y, ux: Math.cos(a + turn), uy: Math.sin(a + turn), left: (id === 'triple' ? TRIPLE : POWER).reach, hit: [] });
+    return true;
+  }
+  /** Stops a monster, and whatever it was about to do. */
+  private stun(m: Monster) { const boss = !!MONSTERS[m.kind].prize; m.stun = boss ? BASH.boss : BASH.stun; m.windup = m.cast = 0; m.charge = null; m.rush = false; m.away = 0; this.events.push({ type: 'stun', id: m.id }); }
+  /** Runs at the target, hits everyone close to the way, and stops in front of it. */
+  private stepDash(dt: number) {
+    const h = this.hero, r = h.dash!, t = this.monsters[r.target], hit = (m: Monster) => { r.hit.push(m.id); this.strike(m, DASH.damage); }; if (!present(t)) { h.dash = null; return; }
+    const stop = FIGHT[h.kind].range * 0.6 + MONSTERS[t.kind].radius * 0.5, far = gap(h, t) - stop, go = Math.min(DASH.speed * dt, r.left, Math.max(0, far)), x = h.x, y = h.y; if (go > 0) this.go(h, t, go); r.left -= go;
+    for (const m of this.monsters) if (m !== t && present(m) && !r.hit.includes(m.id) && gap(m, h) < MONSTERS[m.kind].radius + 0.32 + DASH.wide) hit(m);
+    if (gap(h, t) - stop < 0.05) { hit(t); h.dash = null; } else if (r.left <= 0 || gap(h, { x, y }) < go * 0.3) h.dash = null;   // arrived, or something is in the way
+  }
+  private start(id: SkillId, at: Point) { this.hero.cool[id] = SKILLS[id].cooldown; this.events.push({ type: 'skill', id, at }); }
+  /** Away from the nearest attacker, or backward if there is none. Turns aside if something is in the way. */
+  private startRoll() {
+    const h = this.hero, foe = this.monsters.filter(m => present(m) && (m.mode === 'chase' || m.id === h.target) && gap(m, h) < 9).sort((a, b) => gap(a, h) - gap(b, h))[0], a = foe ? Math.atan2(h.y - foe.y, h.x - foe.x) : Math.atan2(-this.ahead.y, -this.ahead.x); let best = { free: -1, turn: 0 };
+    for (const turn of [0, 0.5, -0.5, 1, -1, 1.5, -1.5]) { let free = 0; while (free < ROLL.reach && lineClear(this.map, h, { x: h.x + Math.cos(a + turn) * (free + 0.2), y: h.y + Math.sin(a + turn) * (free + 0.2) }, 0.1)) free += 0.2; if (free > best.free + 0.4) best = { free, turn }; }
+    h.path = []; h.pick = null; h.roll = { ux: Math.cos(a + best.turn), uy: Math.sin(a + best.turn), left: Math.min(ROLL.reach, best.free) };
+  }
+  private stepSkills(dt: number) {
+    if (!this.alive) { this.bolts = []; this.rains = []; return; }
+    this.bolts = this.bolts.filter(b => {
+      const how = b.skill === 'power' ? POWER : TRIPLE, go = how.speed * dt, x = b.x + b.ux * go, y = b.y + b.uy * go; if (!canStep(this.map, Math.floor(b.x), Math.floor(b.y), Math.floor(x), Math.floor(y))) return false;
+      b.x = x; b.y = y; b.left -= go;
+      for (const m of this.monsters) if (present(m) && !b.hit.includes(m.id) && gap(m, b) < MONSTERS[m.kind].radius + how.wide) { b.hit.push(m.id); this.strike(m, how.damage); if (b.skill === 'triple') return false; }
+      return b.left > 0;
+    });
+    for (const r of this.rains) { r.left -= dt; if ((r.next -= dt) > 0) continue; r.next += RAIN.every; this.events.push({ type: 'patter', at: { x: r.x, y: r.y } }); for (const m of this.monsters) if (present(m) && gap(m, r) < RAIN.radius + MONSTERS[m.kind].radius * 0.5) this.strike(m, RAIN.damage); }
+    this.rains = this.rains.filter(r => r.left > 0);
   }
 
   /* ---- One tick ---- */
   step(dt: number) {
-    this.stepHero(dt);
+    const { x, y } = this.hero; this.stepHero(dt); if (this.hero.x !== x || this.hero.y !== y || this.hero.target === null) this.hero.aim = 0; if (!this.hero.roll) { const d = gap(this.hero, { x, y }); if (d > 0.001 && d < 1) this.ahead = { x: (this.hero.x - x) / d, y: (this.hero.y - y) / d }; }
+    this.stepArrows(dt); this.stepSkills(dt);
     for (const m of this.monsters) this.stepMonster(m, dt);
     this.stepEmbers(dt);
     this.separate();
@@ -207,18 +300,26 @@ export class World {
   }
 
   /* ---- Loot ---- */
-  private place(at: Point, what: { item?: Item; gem?: GemId; tool?: ToolId; gold?: number }) {
+  private place(at: Point, what: { item?: Item; gem?: GemId; tool?: ToolId; count?: number; gold?: number }, want?: Point) {
     let p: Point = { x: at.x, y: at.y };
+    if (want && lineClear(this.map, at, want, 0.1)) p = want; else
     for (let i = 0; i < 10; i++) { const a = this.rng() * Math.PI * 2, q = { x: at.x + Math.cos(a) * 0.7, y: at.y + Math.sin(a) * 0.7 }; if (lineClear(this.map, at, q, 0.1)) { p = q; break; } }
-    this.drops.push({ ...p, id: this.dropId++, item: what.item ?? null, gem: what.gem ?? null, tool: what.tool ?? null, gold: what.gold ?? 0, left: LOOT.lifetime });
+    this.drops.push({ ...p, id: this.dropId++, item: what.item ?? null, gem: what.gem ?? null, tool: what.tool ?? null, count: what.count ?? 1, gold: what.gold ?? 0, left: LOOT.lifetime });
+  }
+  /** Lays things out in an even circle, so a big reward does not end up in one pile. */
+  private spread(at: Point, radius: number, things: { item?: Item; gem?: GemId; tool?: ToolId; count?: number; gold?: number }[]) {
+    const from = this.rng() * Math.PI * 2;
+    things.forEach((t, k) => { const a = from + k / things.length * Math.PI * 2; this.place(at, t, { x: at.x + Math.cos(a) * radius, y: at.y + Math.sin(a) * radius }); });
   }
   private rollLoot(m: Monster) {
     const prize = MONSTERS[m.kind].prize;
     if (prize) {
-      for (let i = 0; i < prize.items; i++) this.place(m, { item: rollItem(`i${++this.made}`, m.level, this.rng, prize.atLeast) });
-      this.place(m, { gem: `${gemKind(rollGem(this.rng))}${prize.gemGrade}` }); this.place(m, { gold: prize.gold }); if (this.rng() < 0.5) this.place(m, { tool: prize.tool }); this.dry = this.gemDry = 0; return;
+      const best = QUALITY.length - 1, gem = (grade: 0 | 1 | 2) => ({ gem: `${gemKind(rollGem(this.rng))}${grade}` as GemId });
+      this.spread(m, 2.1, prize.items.map((q, k) => ({ item: rollItem(`i${++this.made}`, m.level, this.rng, k === 0 && this.rng() < prize.epic ? best : q, this.hero.kind) })));
+      this.spread(m, 1.1, [...prize.gems.map(gem), ...(this.rng() < prize.pure ? [gem(2)] : []), { tool: 'plus', count: prize.stones }, ...(this.rng() < 0.5 ? [{ tool: prize.tool }] : []), { gold: prize.gold }]);
+      this.dry = this.gemDry = 0; return;
     }
-    if (this.rng() < LOOT.gearChance || this.dry >= LOOT.luckyAfter) { this.dry = 0; this.place(m, { item: rollItem(`i${++this.made}`, m.level, this.rng) }); } else this.dry++;
+    if (this.rng() < LOOT.gearChance || this.dry >= LOOT.luckyAfter) { this.dry = 0; this.place(m, { item: rollItem(`i${++this.made}`, m.level, this.rng, 0, this.hero.kind) }); } else this.dry++;
     if (this.rng() < GEM_RULES.dropChance || this.gemDry >= GEM_RULES.luckyAfter) { this.gemDry = 0; this.place(m, { gem: rollGem(this.rng) }); } else this.gemDry++;
     if (this.rng() < TOOL_RULES.dropChance) this.place(m, { tool: rollTool(this.rng) });
     if (this.rng() < LOOT.goldChance) this.place(m, { gold: LOOT.gold + Math.floor(this.rng() * LOOT.goldPerLevel * (m.level + 1)) });
@@ -227,13 +328,13 @@ export class World {
     const h = this.hero; let taken = -1;
     for (const d of this.drops) {
       d.left -= dt; if (!this.alive) continue;
-      if (!d.item) { if (gap(d, h) < LOOT.goldReach && lineClear(this.map, h, d, 0)) { h.gold += d.gold; if (d.gem) addGems(h.pouch, d.gem, 1); if (d.tool) addTools(h.tools, d.tool, 1); d.left = 0; this.events.push({ type: 'took', item: null, gem: d.gem, tool: d.tool, gold: d.gold }); } continue; }
+      if (!d.item) { if (gap(d, h) < LOOT.goldReach && lineClear(this.map, h, d, 0)) { h.gold += d.gold; if (d.gem) addGems(h.pouch, d.gem, 1); if (d.tool) addTools(h.tools, d.tool, d.count); d.left = 0; this.events.push({ type: 'took', item: null, gem: d.gem, tool: d.tool, count: d.count, gold: d.gold }); } continue; }
       if (h.pick === d.id && gap(d, h) < LOOT.reach) taken = d.id;
     }
     if (taken >= 0) {
       const d = this.drops.find(v => v.id === taken)!; h.pick = null; h.path = [];
       if (h.bag.length >= LOOT.bagSize) this.events.push({ type: 'full' });
-      else { h.bag.push(d.item!); d.left = 0; this.events.push({ type: 'took', item: d.item, gem: null, tool: null, gold: 0 }); }
+      else { h.bag.push(d.item!); d.left = 0; this.events.push({ type: 'took', item: d.item, gem: null, tool: null, count: 1, gold: 0 }); }
     }
     this.drops = this.drops.filter(d => d.left > 0);
     if (h.pick !== null && (!h.path.length || !this.drops.some(d => d.id === h.pick))) h.pick = null;
@@ -241,7 +342,7 @@ export class World {
 
   private wake(m: Monster) {
     if (m.mode !== 'idle') return;
-    m.mode = 'chase'; m.skill = MONSTERS[m.kind].charge ? 0.1 + this.rng() * 1.5 : 1; const { hides, prize } = MONSTERS[m.kind]; if (prize) this.events.push({ type: 'wake', id: m.id }); if (!hides) return;
+    m.mode = 'chase'; m.away = 0; m.rush = false; m.skill = MONSTERS[m.kind].charge ? 0.1 + this.rng() * 1.5 : 1; const { hides, prize } = MONSTERS[m.kind]; if (prize) this.events.push({ type: 'wake', id: m.id }); if (!hides) return;
     if (m.hidden) { m.hidden = false; this.events.push({ type: 'wake', id: m.id }); }
     for (const o of this.monsters) if (o.pack === m.pack && gap(o, m) < hides.call) this.wake(o);
   }
@@ -252,7 +353,7 @@ export class World {
     m.slip = 0; m.path = []; m.cooldown = Math.max(m.cooldown, 0.5); this.events.push({ type: 'wake', id: m.id });
   }
   private strike(m: Monster, multiplier: number) {
-    const h = this.hero, me = this.totals, r = rollDamage(me.attack * multiplier, me.crit, this.rng);
+    const h = this.hero, me = this.totals, r = rollDamage(me.attack * multiplier * (h.guard > 0 ? GUARD.attack : 1), me.crit, this.rng);
     if (me.lifeSteal) h.hp = Math.min(me.maxHp, h.hp + Math.min(r.amount, m.hp) * me.lifeSteal);
     m.hp -= r.amount; this.events.push({ type: 'hit', id: m.id, ...r });
     for (const o of this.monsters) if (o.mode === 'idle' && (o === m || (o.pack === m.pack && gap(o, m) < MONSTER_AI.callRadius))) this.wake(o);
@@ -271,10 +372,11 @@ export class World {
   }
 
   private hurt(m: Monster, power: number) {
-    const h = this.hero, amount = rollDamage(monsterStats(m.kind, m.level).damage * power * (1 - this.totals.blocked), 0, this.rng).amount;
+    if (this.hero.roll) { this.events.push({ type: 'dodge' }); return; }
+    const h = this.hero, amount = rollDamage(monsterStats(m.kind, m.level).damage * power * (1 - this.totals.blocked) * (h.guard > 0 ? GUARD.taken : 1), 0, this.rng).amount;
     h.hp = Math.max(0, h.hp - amount); h.sinceHurt = 0; this.events.push({ type: 'hurt', amount, id: m.id });
     const drain = MONSTERS[m.kind].drain; if (drain) m.hp = Math.min(m.maxHp, m.hp + amount * drain);
-    if (h.hp <= 0) { h.deadFor = 0; h.path = []; h.target = h.pick = null; this.embers = []; this.events.push({ type: 'death' }); }
+    if (h.hp <= 0) { h.deadFor = 0; h.dash = null; h.guard = 0; h.path = []; h.target = h.pick = null; this.embers = []; this.events.push({ type: 'death' }); }
   }
   private stepEmbers(dt: number) {
     for (const e of this.embers) {
@@ -310,47 +412,61 @@ export class World {
     }
     return false;
   }
+  private stepArrows(dt: number) {
+    this.arrows = this.arrows.filter(a => {
+      const m = this.monsters[a.target], d = gap(a, m), go = ARROW_SPEED * dt; if (!this.alive || !present(m)) return false;
+      if (d <= go + MONSTERS[m.kind].radius * 0.5) { this.strike(m, 1); return false; }
+      a.x += (m.x - a.x) / d * go; a.y += (m.y - a.y) / d * go; return true;
+    });
+  }
   private stepHero(dt: number) {
-    const h = this.hero, me = this.totals;
+    const h = this.hero, me = this.totals, fight = FIGHT[h.kind];
     if (!this.alive) {
       if ((h.deadFor += dt) >= HERO.respawn) { Object.assign(h, START, { hp: this.maxHp, deadFor: 0, path: [], target: null, sinceHurt: 99 }); this.events.push({ type: 'respawn' }); }
       return;
     }
-    h.attackIn = Math.max(0, h.attackIn - dt); h.spinIn = Math.max(0, h.spinIn - dt); h.tonicIn = Math.max(0, h.tonicIn - dt); h.sinceHurt += dt;
-    if (h.sinceHurt > HERO.regenDelay) h.hp = Math.min(this.maxHp, h.hp + this.maxHp * (inCamp(h) ? HERO.regenCamp : HERO.regen) * dt);
+    h.attackIn = Math.max(0, h.attackIn - dt); for (const k of Object.keys(h.cool) as SkillId[]) if ((h.cool[k]! -= dt) <= 0) delete h.cool[k];
+    h.tonicIn = Math.max(0, h.tonicIn - dt); h.sinceHurt += dt;
+    // Out in the wild, health only comes back once nothing is hunting the hero
+    if (h.sinceHurt > HERO.regenDelay && (inCamp(h) || !this.monsters.some(m => m.mode === 'chase'))) h.hp = Math.min(this.maxHp, h.hp + this.maxHp * (inCamp(h) ? HERO.regenCamp : HERO.regen) * dt);
+    h.guard = Math.max(0, h.guard - dt);
+    if (h.dash) { this.stepDash(dt); return; }
+    if (h.roll) { const go = Math.min(h.roll.left, ROLL.reach / ROLL.time * dt); if (!this.shift(h, h.roll.ux * go, h.roll.uy * go) || (h.roll.left -= go) <= 0.001) h.roll = null; return; }
     const t = h.target === null ? null : this.monsters[h.target];
     if (!t || !present(t)) {
       h.target = null; this.walk(h, me.move * dt);
       if (!h.path.length && h.pick === null) {                                      // standing still: fight back against whoever is attacking
-        const foe = this.monsters.filter(m => m.mode === 'chase' && present(m) && gap(m, h) < 2.4).sort((a, b) => gap(a, h) - gap(b, h))[0];
+        const foe = this.monsters.filter(m => m.mode === 'chase' && present(m) && gap(m, h) < Math.max(2.4, fight.range)).sort((a, b) => gap(a, h) - gap(b, h))[0];
         if (foe) h.target = foe.id;
       }
       return;
     }
-    const reach = HERO.range + MONSTERS[t.kind].radius - 0.36;
+    const reach = fight.range + MONSTERS[t.kind].radius - 0.36;
     if (gap(h, t) > reach || !lineClear(this.map, h, t, 0)) {
       if (lineClear(this.map, h, t)) { h.path = []; this.go(h, t, me.move * dt); }
       else { const end = h.path[h.path.length - 1]; if (!end || gap(end, t) > 1) h.path = findPath(this.map, h, t); this.walk(h, me.move * dt); }
       return;
     }
-    h.path = [];
-    if (h.attackIn > 0) return;
+    h.path = []; h.aim += dt;
+    if (h.attackIn > 0 || h.aim < fight.draw) return;
     h.attackIn = 1 / me.attackSpeed;
     this.events.push({ type: 'swing', at: { x: t.x, y: t.y } });
+    if (fight.arrows) { this.arrows.push({ id: this.arrowId++, x: h.x, y: h.y, from: { x: h.x, y: h.y }, target: t.id }); return; }
     const beside = this.monsters.filter(m => m !== t && present(m) && gap(m, t) < HERO.cleaveRadius && gap(m, h) < reach + 0.5);
     this.strike(t, 1); for (const m of beside) this.strike(m, HERO.cleave);
   }
 
   private stepMonster(m: Monster, dt: number) {
-    const k = MONSTERS[m.kind], h = this.hero, d = gap(m, h); m.time += dt;
+    const k = MONSTERS[m.kind], h = this.hero, d = gap(m, h), pace = (k.hurry && m.rush ? k.hurry.speed : k.speed) * (this.rains.some(r => gap(m, r) < RAIN.radius) ? RAIN.slow : 1); m.time += dt;
     if (m.mode === 'dead') {
       if (m.time > (k.prize?.respawn ?? MONSTER_AI.respawn)) {
         m.home = this.spot(m.pack);
         for (let i = 0; i < 12 && gap(m.home, h) < 2.5; i++) m.home = this.spot(m.pack);   // not on top of the hero
-        Object.assign(m, m.home, { hp: m.maxHp, mode: 'idle', path: [], goal: null, time: 0, cooldown: 0, skill: 1, cast: 0, charge: null, hidden: !!k.hides, slip: 0, slipped: false }); }
+        Object.assign(m, m.home, { hp: m.maxHp, mode: 'idle', path: [], goal: null, time: 0, cooldown: 0, skill: 1, cast: 0, charge: null, hidden: !!k.hides, slip: 0, slipped: false, away: 0, rush: false, stun: 0 }); }
       return;
     }
     m.cooldown = Math.max(0, m.cooldown - dt);
+    if (m.stun > 0) { m.stun = Math.max(0, m.stun - dt); if (m.slip <= 0) return; }
     if (m.slip > 0) { if ((m.slip -= dt) <= 0) this.pounce(m); return; }
     const canSee = this.alive && !inCamp(h);
     if (m.mode === 'idle') {
@@ -368,18 +484,20 @@ export class World {
       return;
     }
     if (!canSee || gap(m, m.home) > MONSTER_AI.leash) { m.mode = 'return'; m.time = 0; m.windup = m.cast = 0; m.charge = null; m.path = []; return; }
+    if (k.hurry && !m.rush && (m.away = d < k.range ? 0 : m.away + dt) > k.hurry.after) { m.rush = true; this.events.push({ type: 'hurry', id: m.id }); }
     if (this.special(m, d, dt)) return;
     if (m.windup > 0) {
       if ((m.windup -= dt) <= 0) {
         m.windup = 0; m.cooldown = k.cooldown * (0.85 + this.rng() * 0.3);
-        if (d < k.range + 0.45) this.hurt(m, 1);
+        if (d < k.range + 0.45 + (m.rush && k.hurry ? k.hurry.leap : 0)) this.hurt(m, 1);
+        m.rush = false; m.away = 0;
       }
       return;
     }
     const clear = lineClear(this.map, m, h, 0.1);
-    if (d < k.range && clear) { if (!m.cooldown) m.windup = k.windup; return; }
-    if (clear) { m.path = []; this.go(m, h, k.speed * dt); }
-    else { if ((m.replan -= dt) <= 0) { m.replan = 0.6; m.path = findPath(this.map, m, h); } this.walk(m, k.speed * dt); }
+    if (d < k.range && clear) { if (m.rush && k.hurry) m.windup = k.hurry.windup; else if (!m.cooldown) m.windup = k.windup; return; }
+    if (clear) { m.path = []; this.go(m, h, pace * dt); }
+    else { if ((m.replan -= dt) <= 0) { m.replan = 0.6; m.path = findPath(this.map, m, h); } this.walk(m, pace * dt); }
   }
 
   private separate() {

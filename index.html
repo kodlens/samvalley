@@ -21,15 +21,16 @@
 <div id="banner" aria-live="polite"></div>
 <section id="stats" hidden>
   <button class="close" aria-label="Close Hero" title="Close (Esc)">✕</button>
-  <h2>Hero</h2>
+  <h2 id="heroName">Hero</h2>
   <p id="points"></p>
   <div id="rows"></div>
   <p id="totals"></p>
-  <button id="effects">Sword effects: Full</button>
+  <button id="openHeroes">Characters</button>
+  <button id="effects">Weapon effects: Full</button>
   <p id="cloud"></p>
   <button id="openAccount">Account</button>
   <button id="restart">Start a new hero</button>
-  <div id="sure" hidden><p>This erases your level, gold and gear for good.</p><button id="erase">Erase and restart</button><button id="keep">Keep my hero</button></div>
+  <div id="sure" hidden><p id="erases">This erases your level, gold and gear for good.</p><button id="erase">Erase and restart</button><button id="keep">Keep my hero</button></div>
 </section>
 <section id="bag" hidden>
   <button class="close" aria-label="Close Bag" title="Close (Esc)">✕</button>
@@ -42,6 +43,12 @@
   <p id="space"></p>
   <p id="bagHint"></p>
   <div id="detail" hidden></div>
+</section>
+<section id="heroes" hidden>
+  <button class="close" aria-label="Close Characters" title="Close (Esc)">✕</button>
+  <h2>Characters</h2>
+  <div id="fighters"></div>
+  <p>Your characters share gold, gems, tools and tonics. Each has its own level, bag and gear.</p>
 </section>
 <section id="sounds" hidden>
   <button class="close" aria-label="Close Sound" title="Close (Esc)">✕</button>
@@ -58,15 +65,15 @@
   <button id="closeShop">Leave the shop</button>
 </section>
 <div id="log" aria-live="polite"></div>
+<div id="skills" role="group" aria-label="Skills"></div>
 <nav>
-  <button id="spin" title="Spin attack (Space or 1)"><b>Spin</b><kbd>Space</kbd><i id="spinCover"></i></button>
   <button id="tonic" title="Drink a herb tonic (Q)"><b>Tonic</b><kbd>Q</kbd><i id="tonicCover"></i><span id="tonics" class="count"></span></button>
   <button id="openBag" title="Bag (B)"><b>Bag</b><kbd>B</kbd></button>
   <button id="openStats" title="Hero (C)"><b>Hero</b><kbd>C</kbd></button>
   <button id="sound" title="Sound settings (M mutes)"><b>Sound</b><kbd>M</kbd></button>
 </nav>
 <div id="help"><h1>SamValley</h1><p>Legend of the Great Gem</p>
-<ul id="tips"><li><b>Click</b> the ground to walk, or hold to keep walking</li><li><b>Click a monster</b> to attack it</li><li><b>Space</b> to spin and hit everything around you</li><li><b>Click an item</b> on the ground to pick it up, or press F</li><li>Return to <b>town</b> to heal and shop, or press Q to drink a tonic</li></ul>
+<ul id="tips"><li><b>Click</b> the ground to walk, or hold to keep walking</li><li><b>Click a monster</b> to attack it</li><li><b>1 to 4</b> or the picture buttons to use your skills</li><li><b>Click an item</b> on the ground to pick it up, or press F</li><li>Return to <b>town</b> to heal and shop, or press Q to drink a tonic</li></ul>
 <div id="choice" hidden><p id="question"></p><div id="answers"></div></div>
 <form id="newPassword" hidden><label>New password<input id="password2" type="password" autocomplete="new-password" minlength="8" maxlength="72" required></label><button>Set new password</button></form>
 <button id="play" disabled>Loading...</button>

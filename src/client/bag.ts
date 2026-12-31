@@ -1,8 +1,9 @@
+import { CLASSES } from '../shared/classes';
 import { GEMS, GEM_IDS, GEM_KINDS, GEM_RULES, GRADES, countGems, gemEffect, gemGrade, gemKind, gemName, nextGem, type GemId } from '../shared/gems';
-import { BASES, LOOT, PLUS, QUALITY, SLOTS, baseOf, itemBonus, itemName, noBonus, plusOf, type Bonus, type Item, type Slot } from '../shared/items';
+import { BASES, LOOT, PLUS, QUALITY, SLOTS, baseOf, fits, itemBonus, itemName, noBonus, plusOf, type Bonus, type Item, type Slot } from '../shared/items';
 import { TOOLS, TOOL_IDS, chiselFor, countTools, nextLevel, nextPlus, type ToolId } from '../shared/tools';
 import type { World } from '../shared/world';
-import { gemUrl, iconUrl, toolUrl } from './icons';
+import { artOf, gemUrl, iconUrl, toolUrl } from './icons';
 import { play } from './sound';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -37,11 +38,11 @@ export function setupBag(w: World, onChange: () => void) {
 const wear = (id: string) => { if (did(world.equip(id), () => play('wear'))) choose(id); };
 
 function cell(b: HTMLElement, item: Item | undefined, label: string) {
-  const locked = !!item && baseOf(item).level > world.hero.level, name = item ? itemName(item) : label;
+  const locked = !!item && (baseOf(item).level > world.hero.level || !fits(item, world.hero.kind)), name = item ? itemName(item) : label;
   b.replaceChildren(); b.classList.toggle('on', !!item && item.id === view.item && view.tab === 'gear'); b.classList.toggle('locked', locked);
   b.style.setProperty('--q', item ? QUALITY[item.quality].color : 'transparent'); if (item) b.dataset.q = `${item.quality}`; else delete b.dataset.q; b.setAttribute('aria-label', name); b.title = name;
   if (!item) { if (label !== 'Empty') b.textContent = label; return; }
-  b.append(picture(iconUrl(baseOf(item).slot, baseOf(item).tier)));
+  b.append(picture(iconUrl(artOf(baseOf(item)), baseOf(item).tier)));
   if (plusOf(item)) { const p = line(`+${plusOf(item)}`, 'span'); p.className = 'plus'; b.append(p); }
   if (item.sockets) { const s = document.createElement('span'); s.className = 'sockets'; for (let k = 0; k < item.sockets; k++) { const d = document.createElement('i'), g = item.gems[k]; if (g) d.style.background = GEMS[gemKind(g)].color; s.append(d); } b.append(s); }
 }
@@ -55,7 +56,7 @@ function itemDetail(item: Item, worn: boolean): HTMLElement[] {
     const li = line(`${LABEL[k]} +${show(k, mine[k])}`, 'li'), d = mine[k] - theirs[k]; stats.append(li);
     if (other && Math.abs(d) > 0.0005) { const e = line(` ${d > 0 ? '▲' : '▼'} ${show(k, Math.abs(d))}`, 'em'); e.className = d > 0 ? 'better' : 'worse'; li.append(e); }
   }
-  const out = [title, line(`${SLOT_NAME[base.slot]}, needs level ${base.level}`, 'small'), stats];
+  const out = [title, line(`${SLOT_NAME[base.slot]}${base.for ? ` for the ${CLASSES[base.for].name}` : ''}, needs level ${base.level}`, 'small'), stats];
   if (item.sockets) {
     const row = document.createElement('div'); row.className = 'socketRow';
     for (let k = 0; k < item.sockets; k++) {
@@ -86,7 +87,7 @@ function itemDetail(item: Item, worn: boolean): HTMLElement[] {
   else improve.append(line('This is the highest item level for now.'));
   const acts = document.createElement('div'); acts.className = 'acts';
   if (worn) acts.append(button('Take off', () => did(world.unequip(base.slot), () => play('wear')), !world.alive || h.bag.length >= LOOT.bagSize));
-  else acts.append(button('Wear', () => wear(item.id), !world.alive || base.level > h.level), button('Drop', () => { world.discard(item.id); choose(null); changed(); }, !world.alive));
+  else acts.append(button('Wear', () => wear(item.id), !world.alive || base.level > h.level || !fits(item, h.kind)), button('Drop', () => { world.discard(item.id); choose(null); changed(); }, !world.alive));
   (acts.children[0] as HTMLElement).id = 'wear'; if (acts.children[1]) (acts.children[1] as HTMLElement).id = 'drop';
   out.push(acts); return out;
 }
@@ -105,7 +106,7 @@ function toolDetail(id: ToolId): HTMLElement[] {
 }
 
 export function updateBag() {
-  const h = world.hero, key = JSON.stringify([h.bag, h.gear, h.pouch, h.tools, h.level, h.gold, view, world.alive]);
+  const h = world.hero, key = JSON.stringify([h.kind, h.bag, h.gear, h.pouch, h.tools, h.level, h.gold, view, world.alive]);
   if (key === drawn) return; drawn = key;
   const gear = view.tab === 'gear', total = GEM_IDS.reduce((n, g) => n + countGems(h.pouch, g), 0) + TOOL_IDS.reduce((n, k) => n + countTools(h.tools, k), 0);
   $('gold').textContent = `${h.gold} gold`; $('space').textContent = gear ? `${h.bag.length} of ${LOOT.bagSize} spaces used` : 'Gems and tools take no bag space.';

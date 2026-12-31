@@ -1,3 +1,4 @@
+import type { ClassId } from './classes';
 import type { ToolId } from './tools';
 /** All the balance numbers. Change these to rebalance the game; no other file needs touching. */
 export const LEVEL_CAP = 12;
@@ -12,15 +13,38 @@ export const STAT_INFO: Record<Stat, string> = {
   vitality: 'More health',
 };
 
+/** What sets the characters apart. Everything else about them is the same. */
+export interface Fight {
+  /** How far a normal attack reaches, in tiles. */
+  range: number;
+  /** Health and attack speed, compared with the numbers in HERO. */
+  health: number; haste: number;
+  /** What each stat point adds. */
+  attackPerStrength: number; attackPerAgility: number; speedPerAgility: number;
+  /** Seconds they must stand still before a normal attack. It runs while the last attack recovers, so only moving costs time. */
+  draw: number;
+  /** Shoots arrows at one target instead of swinging at everything beside it. */
+  arrows: boolean;
+  stats: Record<Stat, string>;
+}
+export const FIGHT: Record<ClassId, Fight> = {
+  knight: { range: 1.4, health: 1, haste: 1, attackPerStrength: 1.25, attackPerAgility: 0, speedPerAgility: 0.02, draw: 0, arrows: false, stats: STAT_INFO },
+  archer: {
+    range: 5.6, health: 0.75, haste: 0.9, attackPerStrength: 0.5, attackPerAgility: 0.8, speedPerAgility: 0.01, draw: 0.42, arrows: true,
+    stats: { strength: 'A little more damage', agility: 'More damage, faster attacks, more critical hits', vitality: 'More health' },
+  },
+};
+/** Tiles an arrow flies in a second. */
+export const ARROW_SPEED = 15;
+
 export const HERO = {
-  speed: 4.6, range: 1.4, startStat: 5,
-  attack: 8, attackPerLevel: 2, attackPerStrength: 1.25,
+  speed: 4.6, startStat: 5,
+  attack: 8, attackPerLevel: 2,
   health: 100, healthPerLevel: 16, healthPerVitality: 9,
-  attacksPerSecond: 1.7, speedPerAgility: 0.02,
+  attacksPerSecond: 1.7,
   crit: 0.05, critPerAgility: 0.006, critMultiplier: 1.8,
   /** Share of a hit that also lands on monsters right beside the target. */
   cleave: 0.45, cleaveRadius: 1.2,
-  spin: { cooldown: 5, radius: 2.1, multiplier: 1.5 },
   regen: 0.05, regenDelay: 4, regenCamp: 0.25, respawn: 3,
   /** Herb tonic: heals this share of your health. */
   tonic: { heal: 0.4, cooldown: 8, most: 10, start: 2 },
@@ -42,8 +66,20 @@ export interface MonsterInfo {
   charge?: { to: number; wait: number; speed: number; reach: number; power: number; every: number };
   /** Throws `count` burning embers that land after `wait` seconds. Below `rage` of its health it throws more, and sooner. */
   embers?: { count: number; radius: number; wait: number; power: number; every: number; rage: number };
-  /** Leaders and bosses always drop this. */
-  prize?: { items: number; atLeast: number; gemGrade: 0 | 1; gold: number; respawn: number; /** What it drops half the time. */ tool: ToolId };
+  /** Loses patience: if it cannot reach you for `after` seconds, it runs at you with this `speed`, then after `windup` seconds leaps `leap` tiles farther than it usually reaches. */
+  hurry?: { after: number; speed: number; windup: number; leap: number };
+  /** What leaders and bosses drop every time. */
+  prize?: {
+    /** One item for each number, which is the lowest class it can be (0 Plain, 1 Refined, 2 Unique, 3 Elite, 4 Epic). */
+    items: number[];
+    /** Chance that the first item is made Epic, on top of its usual luck. */
+    epic: number;
+    /** One gem for each number, which is its grade (0 Cracked, 1 Whole, 2 Pure), and the chance of a Pure one as well. */
+    gems: (0 | 1 | 2)[]; pure: number;
+    /** Plus Stones, and what it also drops half the time. */
+    stones: number; tool: ToolId;
+    gold: number; respawn: number;
+  };
 }
 export const MONSTERS: Record<MonsterKind, MonsterInfo> = {
   boar: {
@@ -54,7 +90,7 @@ export const MONSTERS: Record<MonsterKind, MonsterInfo> = {
   alpha: {
     name: 'Baboy-ramo Alpha', blurb: 'The scarred leader of the herd',
     health: 150, healthPerLevel: 28, damage: 9, damagePerLevel: 2.5, xp: 120, xpPerLevel: 20,
-    speed: 3, range: 1.5, windup: 0.65, cooldown: 1.9, radius: 0.6, prize: { items: 1, atLeast: 1, gemGrade: 0, gold: 60, respawn: 60, tool: 'forge' },
+    speed: 3, range: 1.5, windup: 0.65, cooldown: 1.9, radius: 0.6, hurry: { after: 3, speed: 5.2, windup: 0.45, leap: 1.6 }, prize: { items: [2, 1], epic: 0.03, gems: [1, 0], pure: 0.03, stones: 1, tool: 'forge', gold: 80, respawn: 60 },
   },
   sigbin: {
     name: 'Sigbin', blurb: 'It walks backwards, and it hunts in packs',
@@ -76,8 +112,8 @@ export const MONSTERS: Record<MonsterKind, MonsterInfo> = {
     name: 'Kapre', blurb: 'The giant of the old balete tree',
     health: 1200, healthPerLevel: 590, damage: 12, damagePerLevel: 7.1, xp: 900, xpPerLevel: 100,
     speed: 2.7, range: 2, windup: 0.75, cooldown: 2.2, radius: 0.9, sight: 5.5,
-    embers: { count: 3, radius: 1.35, wait: 1.25, power: 1.5, every: 5.5, rage: 0.5 },
-    prize: { items: 2, atLeast: 3, gemGrade: 1, gold: 300, respawn: 120, tool: 'goldChisel' },
+    hurry: { after: 4, speed: 5.4, windup: 0.45, leap: 2 }, embers: { count: 3, radius: 1.35, wait: 1.25, power: 1.5, every: 5.5, rage: 0.5 },
+    prize: { items: [3, 3, 3], epic: 0.4, gems: [1, 1, 1], pure: 0.25, stones: 3, tool: 'goldChisel', gold: 500, respawn: 120 },
   },
 };
 export const MONSTER_AI = { sight: 4.5, leash: 11, callRadius: 3, respawn: 14 };

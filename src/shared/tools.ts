@@ -1,4 +1,4 @@
-import { BASES, PLUS, baseOf, plusOf, type BaseId, type Item } from './items';
+import { BASES, PLUS, baseOf, plusOf, type Base, type BaseId, type Item } from './items';
 import type { Rng } from './rules';
 
 /** Tools: rare things that improve gear for good. They stack like gems and take no bag space. */
@@ -34,6 +34,6 @@ export const nextPlus = (i: Item): { plus: number; stones: number } | null => pl
 export const plusSpent = (i: Item) => TOOL_RULES.plusStones.slice(0, plusOf(i)).reduce((a, b) => a + b, 0);
 /** What the item becomes when forged and the stones that takes, or null at the highest level there is. */
 export function nextLevel(i: Item): { base: BaseId; stones: number } | null {
-  const now = baseOf(i), base = (Object.keys(BASES) as BaseId[]).find(k => BASES[k].slot === now.slot && BASES[k].tier === now.tier + 1);
+  const now = baseOf(i), base = (Object.keys(BASES) as BaseId[]).find(k => BASES[k].slot === now.slot && (BASES[k] as Base).for === now.for && BASES[k].tier === now.tier + 1);
   return base ? { base, stones: TOOL_RULES.stones[now.tier] } : null;
 }

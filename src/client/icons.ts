@@ -1,5 +1,7 @@
 import { gemGrade, gemKind, type GemId, type GemKind } from '../shared/gems';
-import type { Slot } from '../shared/items';
+import type { Base, Slot } from '../shared/items';
+import { BOWS, bow } from './archer';
+import type { ArmorLook } from './body';
 import type { ToolId } from '../shared/tools';
 
 /** Item pictures, painted in code at 48 x 48. `tier` 0 to 5 is how advanced the item is. */
@@ -8,7 +10,11 @@ const shape = (c: Ctx, fill: string, p: number[]) => { c.fillStyle = fill; c.beg
 const disc = (c: Ctx, fill: string, x: number, y: number, a: number, b = a) => { c.fillStyle = fill; c.beginPath(); c.ellipse(x, y, a, b, 0, 0, 7); c.fill(); };
 const stroke = (c: Ctx, col: string, w: number, p: number[]) => { c.strokeStyle = col; c.lineWidth = w; c.lineCap = c.lineJoin = 'round'; c.beginPath(); for (let i = 0; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.stroke(); };
 
-export function paintIcon(c: Ctx, slot: Slot, tier: number) {
+/** Which picture an item uses. Bows and swords share a slot but not a picture. */
+export type Art = Slot | 'bow';
+export const artOf = (b: Base): Art => b.for === 'archer' ? 'bow' : b.slot;
+export function paintIcon(c: Ctx, slot: Art, tier: number) {
+  if (slot === 'bow') { c.save(); const k = 24 / BOWS[tier as ArmorLook].half; c.translate(27, 21); c.rotate(-0.78); c.scale(k, k); bow(c, tier as ArmorLook, 17); c.restore(); }
   if (slot === 'weapon') {
     const [blade, shade, trim] = [['#dfe4e4', '#98a3a8', '#e8a92f'], ['#f1f5f5', '#9fadb4', '#e8a92f'], ['#c9f3e8', '#62aea4', '#8fe3d2'], ['#a9cfb4', '#4d7a62', '#ffe066'], ['#f3edff', '#a493d6', '#c3b2ff'], ['#a08aa0', '#5e4b63', '#ff9a2e']][tier], w = 3 + Math.min(tier, 3) * 0.8, end = 20 + Math.min(tier, 2) * 3;
     c.save(); c.translate(22, 26); c.rotate(-0.78);
@@ -47,7 +53,7 @@ export function paintIcon(c: Ctx, slot: Slot, tier: number) {
 export function paintGold(c: Ctx) { for (const [x, y] of [[15, 33], [31, 34], [23, 27]]) { disc(c, '#9a6a1b', x, y + 3, 10, 7); disc(c, '#f0b93a', x, y, 10, 7); disc(c, '#ffdf85', x - 1, y - 1, 6, 3.6); } }
 
 const cache = new Map<string, string>();
-export function iconUrl(slot: Slot, tier: number) {
+export function iconUrl(slot: Art, tier: number) {
   const key = slot + tier; let url = cache.get(key);
   if (!url) { const e = document.createElement('canvas'); e.width = e.height = 96; const c = e.getContext('2d')!; c.scale(2, 2); paintIcon(c, slot, tier); url = e.toDataURL(); cache.set(key, url); }
   return url;

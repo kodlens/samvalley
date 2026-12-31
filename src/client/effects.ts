@@ -1,5 +1,6 @@
 import type Phaser from 'phaser';
 import type { GemKind } from '../shared/gems';
+import { BOW_BOX, bowAt } from './archer';
 import { SWORDS, SWORD_BOX, swingAt, type Grip } from './hero';
 import type { Look } from './look';
 import { oval, poly, sheet } from './paint';
@@ -15,9 +16,9 @@ const FX: Record<GemKind, { main: number; light: number; shapes: string[] }> = {
 const EPIC = 4, GLOW = [0, 0, 0x8fccff, 0xc99aff, 0xff8a2f], LIMIT = 170;
 
 interface Bit { i: Phaser.GameObjects.Image; vx: number; vy: number; lift: number; spin: number; life: number; age: number; size: number; alpha: number; home: boolean }
-export interface Held { x: number; y: number; grip: Grip; flip: boolean; back: boolean; tilt: number; depth: number; swing: number; alive: boolean }
+export interface Held { x: number; y: number; grip: Grip; flip: boolean; back: boolean; tilt: number; depth: number; swing: number; /** How far a bow is drawn. */ draw: 0 | 1 | 2; alive: boolean }
 
-/** Draws the sword and everything that shines on it. */
+/** Draws the sword or bow and everything that shines on it. */
 export class SwordFx {
   level: EffectLevel = 'Full';
   private blade: Phaser.GameObjects.Image; private glow: Phaser.GameObjects.Image; private ink: Phaser.GameObjects.Graphics; private ring: Phaser.GameObjects.Image; private glint: Phaser.GameObjects.Image;
@@ -64,32 +65,40 @@ export class SwordFx {
     for (const g of look.gems) for (let k = 0; k < Math.round((4 + g.grade * 4) * this.share); k++) this.element(g.kind, x, y, g.grade, 891, 75 + g.grade * 30);
   }
 
+  /** What an arrow leaves behind it: a spark of each gem in the bow, and fire if it is Epic. */
+  arrow(look: Look, x: number, y: number, depth: number, dt: number) {
+    if (look.quality === EPIC && Math.random() < 70 * this.share * dt) this.element('fire', x, y, 1.5, depth);
+    for (const g of look.gems) if (Math.random() < (30 + g.grade * 25) * this.share * dt) this.element(g.kind, x, y, g.grade, depth);
+  }
+
   update(dt: number, look: Look, h: Held) {
     const m = h.flip ? -1 : 1, turn = (x: number, y: number) => { const c = Math.cos(h.tilt), s = Math.sin(h.tilt); return { x: h.x + x * c - y * s, y: h.y + x * s + y * c }; };
     /** A point on the blade: `d` along it, `w` across it. */
     const point = (g: Grip, d: number, w = 0) => { const c = Math.cos(g.angle), s = Math.sin(g.angle); return turn(m * (g.x + c * d - s * w), g.y + s * d + c * w); };
-    const reach = SWORDS[look.sword].reach, hand = point(h.grip, 0), angle = m * h.grip.angle + h.tilt, ox = SWORD_BOX.x / SWORD_BOX.w, t = this.s.time.now / 1000, on = this.share > 0 && h.alive;
+    const reach = SWORDS[look.sword].reach, hand = point(h.grip, 0), angle = m * h.grip.angle + h.tilt, ox = look.bow ? BOW_BOX.x / BOW_BOX.w : SWORD_BOX.x / SWORD_BOX.w, t = this.s.time.now / 1000, on = this.share > 0 && h.alive;
+    /** A place on the weapon: `u` from 0 to 1 along the blade or from end to end of the bow, `w` a little to the side. */
+    const along = (u: number, w = 0) => { if (!look.bow) return point(h.grip, 7 + u * (reach - 7), w); const b = bowAt(look.sword, u * 2 - 1); return point(h.grip, b.x + w, b.y); };
     this.at = turn(0, -48);
-    this.blade.setTexture(`sword${look.sword}`).setPosition(hand.x, hand.y).setOrigin(h.flip ? 1 - ox : ox, 0.5).setFlipX(h.flip).setRotation(angle).setScale(0.5).setDepth(h.depth + 0.002).setAlpha(h.alive ? 1 : 0.75);
+    this.blade.setTexture(look.bow ? `bow${look.sword}-${h.draw}` : `sword${look.sword}`).setPosition(hand.x, hand.y).setOrigin(h.flip ? 1 - ox : ox, 0.5).setFlipX(h.flip).setRotation(angle).setScale(0.5).setDepth(h.depth + 0.002).setAlpha(h.alive ? 1 : 0.75);
 
     const lead = look.gems[0], tint = lead ? FX[lead.kind].main : GLOW[look.quality], strength = Math.max(lead ? 0.3 + lead.grade * 0.2 : 0, [0, 0, 0.3, 0.5, 0.8][look.quality]) * (0.85 + Math.sin(t * 3) * 0.15);
-    this.glow.setVisible(on && strength > 0); if (this.glow.visible) this.glow.setTexture(`glow${look.sword}`).setPosition(hand.x, hand.y).setOrigin(h.flip ? 1 - ox : ox, 0.5).setFlipX(h.flip).setRotation(angle).setScale(0.5).setTint(tint).setAlpha(strength).setDepth(h.depth + 0.001);
+    this.glow.setVisible(on && strength > 0); if (this.glow.visible) this.glow.setTexture(`${look.bow ? 'bowglow' : 'glow'}${look.sword}`).setPosition(hand.x, hand.y).setOrigin(h.flip ? 1 - ox : ox, 0.5).setFlipX(h.flip).setRotation(angle).setScale(0.5).setTint(tint).setAlpha(strength).setDepth(h.depth + 0.001);
     this.ink.clear().setDepth(h.depth + 0.003);
-    const wait = (t % 2.6) / 0.45; this.glint.setVisible(on && look.quality > 0 && wait < 1); if (this.glint.visible) { const p = point(h.grip, 8 + (reach - 10) * wait, -1); this.glint.setPosition(p.x, p.y).setScale(Math.sin(wait * Math.PI) * 0.42).setAngle(wait * 90).setTint(look.quality === EPIC ? 0xffe7a0 : 0xffffff).setDepth(h.depth + 0.004); }
+    const wait = (t % 2.6) / 0.45; this.glint.setVisible(on && look.quality > 0 && wait < 1); if (this.glint.visible) { const p = along(wait * 0.94, look.bow ? 0 : -1); this.glint.setPosition(p.x, p.y).setScale(Math.sin(wait * Math.PI) * 0.42).setAngle(wait * 90).setTint(look.quality === EPIC ? 0xffe7a0 : 0xffffff).setDepth(h.depth + 0.004); }
     this.ring.setVisible(on && !!look.aura);
 
     if (on) {
       const every = (key: string, rate: number, make: () => void) => { let n = Math.min(4, (this.owed[key] ?? 0) + rate * this.share * dt); while (n >= 1) { make(); n--; } this.owed[key] = n; };
-      const some = () => point(h.grip, 7 + Math.random() * (reach - 7), (Math.random() - 0.5) * 5);
+      const some = () => along(Math.random(), (Math.random() - 0.5) * 5);
       for (const g of look.gems) every(g.kind, [6, 13, 24][g.grade] * (g.kind === 'lightning' ? 0.5 : g.kind === 'star' ? 0.55 : 1), () => { const p = some(); this.element(g.kind, p.x, p.y, g.grade, h.depth + 0.004); });
       if (look.quality === EPIC) every('epic', 20, () => { const p = some(); this.element('fire', p.x, p.y, 1.5, h.depth + 0.004); });
       const zap = look.gems.find(g => g.kind === 'lightning');
       if (zap) {
         if ((this.boltIn -= dt) <= 0) { this.boltIn = 0.07; this.bolt = Array.from({ length: zap.grade + 1 }, () => { const from = Math.random() * 0.45, to = from + 0.3 + Math.random() * 0.25; return Array.from({ length: 6 }, (_, k) => [from + (to - from) * k / 5, k % 5 ? (Math.random() - 0.5) * 11 : 0]).flat(); }); }
-        for (const [w, col, al] of [[2.6, FX.lightning.main, 0.7], [1, FX.lightning.light, 1]] as const) for (const b of this.bolt) { this.ink.lineStyle(w, col, al).beginPath(); for (let k = 0; k < b.length; k += 2) { const p = point(h.grip, 6 + b[k] * (reach - 6), b[k + 1]); if (k) this.ink.lineTo(p.x, p.y); else this.ink.moveTo(p.x, p.y); } this.ink.strokePath(); }
+        for (const [w, col, al] of [[2.6, FX.lightning.main, 0.7], [1, FX.lightning.light, 1]] as const) for (const b of this.bolt) { this.ink.lineStyle(w, col, al).beginPath(); for (let k = 0; k < b.length; k += 2) { const p = along(b[k], b[k + 1]); if (k) this.ink.lineTo(p.x, p.y); else this.ink.moveTo(p.x, p.y); } this.ink.strokePath(); }
       }
       // Trail behind a swing: plain steel is faint, a Pure gem leaves its color
-      if (h.swing > 0 && h.swing < 1) {
+      if (!look.bow && h.swing > 0 && h.swing < 1) {
         const f = look.trail ? FX[look.trail] : null, n = 9, from = Math.max(0, h.swing - 0.45);
         for (let k = 0; k < n; k++) {
           const a = swingAt(from + (h.swing - from) * k / n, h.back), b = swingAt(from + (h.swing - from) * (k + 1) / n, h.back), inner = f ? 0.35 : 0.7, p = [point(a, reach), point(b, reach), point(b, reach * inner), point(a, reach * inner)];

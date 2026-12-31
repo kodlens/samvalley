@@ -1,13 +1,14 @@
-import { HERO, LEVEL_CAP, MONSTERS, POINTS_PER_LEVEL, XP_TO_NEXT, type MonsterKind, type Stat } from './data';
+import type { ClassId } from './classes';
+import { FIGHT, HERO, LEVEL_CAP, MONSTERS, POINTS_PER_LEVEL, XP_TO_NEXT, type MonsterKind, type Stat } from './data';
 import { gemBonus } from './gems';
 import { gearBonus, wornGems, type Gear } from './items';
 
 export type Stats = Record<Stat, number>;
 export type Rng = () => number;
 
-export const heroAttack = (level: number, s: Stats) => HERO.attack + HERO.attackPerLevel * level + HERO.attackPerStrength * (s.strength - HERO.startStat);
-export const heroMaxHealth = (level: number, s: Stats) => Math.round(HERO.health + HERO.healthPerLevel * (level - 1) + HERO.healthPerVitality * (s.vitality - HERO.startStat));
-export const heroAttackSpeed = (s: Stats) => HERO.attacksPerSecond * (1 + HERO.speedPerAgility * (s.agility - HERO.startStat));
+export const heroAttack = (level: number, s: Stats, kind: ClassId = 'knight') => HERO.attack + HERO.attackPerLevel * level + FIGHT[kind].attackPerStrength * (s.strength - HERO.startStat) + FIGHT[kind].attackPerAgility * (s.agility - HERO.startStat);
+export const heroMaxHealth = (level: number, s: Stats, kind: ClassId = 'knight') => Math.round((HERO.health + HERO.healthPerLevel * (level - 1) + HERO.healthPerVitality * (s.vitality - HERO.startStat)) * FIGHT[kind].health);
+export const heroAttackSpeed = (s: Stats, kind: ClassId = 'knight') => HERO.attacksPerSecond * FIGHT[kind].haste * (1 + FIGHT[kind].speedPerAgility * (s.agility - HERO.startStat));
 export const heroCrit = (s: Stats) => HERO.crit + HERO.critPerAgility * (s.agility - HERO.startStat);
 
 export const monsterStats = (kind: MonsterKind, level: number) => {
@@ -35,10 +36,10 @@ export function gainXp(level: number, xp: number, amount: number) {
 }
 
 /** The hero's real numbers: level, stat points, everything worn and the gems inside it. */
-export function heroTotals(level: number, s: Stats, gear: Gear) {
+export function heroTotals(level: number, s: Stats, gear: Gear, kind: ClassId = 'knight') {
   const b = gearBonus(gear), g = gemBonus(wornGems(gear));
   return {
-    attack: (heroAttack(level, s) + b.attack) * (1 + g.fire), maxHp: Math.round((heroMaxHealth(level, s) + b.health) * (1 + g.earth)), attackSpeed: heroAttackSpeed(s),
+    attack: (heroAttack(level, s, kind) + b.attack) * (1 + g.fire), maxHp: Math.round((heroMaxHealth(level, s, kind) + b.health) * (1 + g.earth)), attackSpeed: heroAttackSpeed(s, kind),
     crit: heroCrit(s) + b.crit + g.lightning, lifeSteal: g.blood, xpBonus: g.star, defense: b.defense, blocked: b.defense / (b.defense + 45), move: HERO.speed * (1 + b.move),
   };
 }

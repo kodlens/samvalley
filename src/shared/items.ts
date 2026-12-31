@@ -1,3 +1,4 @@
+import type { ClassId } from './classes';
 import type { GemId } from './gems';
 import type { Rng } from './rules';
 
@@ -15,15 +16,22 @@ export const QUALITY = [
   { name: 'Epic', color: '#ff9a2e', power: 2.1, weight: 2, socket: 1 },
 ];
 
-export interface Base { name: string; slot: Slot; level: number; tier: number; bonus: Partial<Bonus> }
+/** `for` names the only character who can wear it. Without it, anyone can. */
+export interface Base { name: string; slot: Slot; for?: ClassId; level: number; tier: number; bonus: Partial<Bonus> }
 /** The keys on the left are stored in saves, so rename only the `name` of an item. */
 export const BASES = {
-  harvestBlade: { name: 'Squire Sword', slot: 'weapon', level: 1, tier: 0, bonus: { attack: 2.5 } },
-  terraceKampilan: { name: 'Knight Longsword', slot: 'weapon', level: 3, tier: 1, bonus: { attack: 5 } },
-  mistcutter: { name: 'Mistcutter', slot: 'weapon', level: 5, tier: 2, bonus: { attack: 8.5 } },
-  duskfang: { name: 'Duskfang', slot: 'weapon', level: 7, tier: 3, bonus: { attack: 12 } },
-  moonroot: { name: 'Moonroot Blade', slot: 'weapon', level: 9, tier: 4, bonus: { attack: 16 } },
-  emberbrand: { name: 'Emberbrand', slot: 'weapon', level: 12, tier: 5, bonus: { attack: 21 } },
+  harvestBlade: { name: 'Squire Sword', slot: 'weapon', for: 'knight', level: 1, tier: 0, bonus: { attack: 2.5 } },
+  terraceKampilan: { name: 'Knight Longsword', slot: 'weapon', for: 'knight', level: 3, tier: 1, bonus: { attack: 5 } },
+  mistcutter: { name: 'Mistcutter', slot: 'weapon', for: 'knight', level: 5, tier: 2, bonus: { attack: 8.5 } },
+  duskfang: { name: 'Duskfang', slot: 'weapon', for: 'knight', level: 7, tier: 3, bonus: { attack: 12 } },
+  moonroot: { name: 'Moonroot Blade', slot: 'weapon', for: 'knight', level: 9, tier: 4, bonus: { attack: 16 } },
+  emberbrand: { name: 'Emberbrand', slot: 'weapon', for: 'knight', level: 12, tier: 5, bonus: { attack: 21 } },
+  shortBow: { name: 'Reed Shortbow', slot: 'weapon', for: 'archer', level: 1, tier: 0, bonus: { attack: 2.5 } },
+  hunterBow: { name: 'Hunter Longbow', slot: 'weapon', for: 'archer', level: 3, tier: 1, bonus: { attack: 5 } },
+  mistpiercer: { name: 'Mistpiercer', slot: 'weapon', for: 'archer', level: 5, tier: 2, bonus: { attack: 8.5 } },
+  duskwing: { name: 'Duskwing', slot: 'weapon', for: 'archer', level: 7, tier: 3, bonus: { attack: 12 } },
+  moonstring: { name: 'Moonstring', slot: 'weapon', for: 'archer', level: 9, tier: 4, bonus: { attack: 16 } },
+  emberflight: { name: 'Emberflight', slot: 'weapon', for: 'archer', level: 12, tier: 5, bonus: { attack: 21 } },
   wovenVest: { name: 'Chain Hauberk', slot: 'armor', level: 1, tier: 0, bonus: { defense: 4, health: 8 } },
   bambooMail: { name: 'Steel Plate', slot: 'armor', level: 3, tier: 1, bonus: { defense: 8, health: 18 } },
   boarhideCoat: { name: 'Tuskguard Plate', slot: 'armor', level: 5, tier: 2, bonus: { defense: 13, health: 32 } },
@@ -67,6 +75,8 @@ export const PLUS = { most: 9, each: 0.08 };
 export const plusOf = (i: Item) => i.plus ?? 0;
 
 export const baseOf = (i: Item): Base => BASES[i.base];
+/** Can this character wear it, whatever their level? */
+export const fits = (i: Item, kind: ClassId) => (baseOf(i).for ?? kind) === kind;
 export const itemName = (i: Item) => `${QUALITY[i.quality].name} ${baseOf(i).name}${plusOf(i) ? ` +${plusOf(i)}` : ''}`;
 export const noBonus = (): Bonus => ({ attack: 0, defense: 0, health: 0, crit: 0, move: 0 });
 export function itemBonus(i: Item): Bonus {
@@ -83,10 +93,10 @@ export function gearBonus(gear: Gear): Bonus {
 
 export const wornGems = (gear: Gear): GemId[] => SLOTS.flatMap(s => gear[s]?.gems ?? []);
 
-/** Rolls a new item for a monster of this level. `atLeast` sets the lowest quality it can have. */
-export function rollItem(id: string, monsterLevel: number, rng: Rng, atLeast = 0): Item {
+/** Rolls a new item for a monster of this level, with a weapon this character can use. `atLeast` sets the lowest quality it can have. */
+export function rollItem(id: string, monsterLevel: number, rng: Rng, atLeast = 0, kind: ClassId = 'knight'): Item {
   const best = Math.max(...Object.values(BASES).map(b => b.level)), least = Math.min(monsterLevel - 2, best);   // strong monsters keep dropping the best gear there is
-  const pool = (Object.keys(BASES) as BaseId[]).filter(k => BASES[k].level <= monsterLevel + 1 && BASES[k].level >= least);
+  const pool = (Object.keys(BASES) as BaseId[]).filter(k => ((BASES[k] as Base).for ?? kind) === kind && BASES[k].level <= monsterLevel + 1 && BASES[k].level >= least);
   const base = pool[Math.floor(rng() * pool.length)];
   let r = rng() * QUALITY.reduce((n, q, i) => n + (i >= atLeast ? q.weight : 0), 0), quality = atLeast;
   while (quality < QUALITY.length - 1 && r >= QUALITY[quality].weight) r -= QUALITY[quality++].weight;
