@@ -66,9 +66,9 @@ export function updateQuests() {
   drawWindow();
   const { quest, state: now, have, need } = world.quest, who = `${world.hero.kind} ${world.hero.quest.id} ${world.hero.quest.hunts}`, key = `${who} ${now} ${have}`; if (key === before) return;
   const same = before.startsWith(`${who} `), t = $('tracker');
-  if (same && now === 'ready' && state === 'active') { play('ready'); links.say(`${quest.title}: done. Go back to Lolo Andoy`, '#ffd35e'); }
-  if (same && now === 'new' && state === 'later') links.say('Lolo Andoy has a new quest for you', '#ffd35e');
+  if (same && now === 'ready' && state === 'active') { play('ready'); links.say(`${quest.title}: done. Go back to Ed Calooy`, '#ffd35e'); }
+  if (same && now === 'new' && state === 'later') links.say('Ed Calooy has a new quest for you', '#ffd35e');
   if (same && now === 'active' && state === 'active') { t.classList.remove('beat'); void t.offsetWidth; t.classList.add('beat'); }
   before = key; state = now; t.dataset.state = now;
-  t.replaceChildren(el('b', now === 'new' ? isHunt(world.hero.quest) ? 'New hunt' : 'New quest' : quest.title), el('span', now === 'new' ? 'Talk to Lolo Andoy' : now === 'later' ? `Opens at level ${quest.level}` : now === 'ready' ? 'Done! Go back to Lolo Andoy' : `${goalText(quest.goal)}: ${have}/${need}`));
+  t.replaceChildren(el('b', now === 'new' ? isHunt(world.hero.quest) ? 'New hunt' : 'New quest' : quest.title), el('span', now === 'new' ? 'Talk to Ed Calooy' : now === 'later' ? `Opens at level ${quest.level}` : now === 'ready' ? 'Done! Go back to Ed Calooy' : `${goalText(quest.goal)}: ${have}/${need}`));
 }

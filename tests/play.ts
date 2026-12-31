@@ -18,7 +18,7 @@ const worth = (q?: Item) => q ? QUALITY[q.quality].power * q.roll * (1 + baseOf(
 function skills(w: World) { const h = w.hero, foes = w.monsters.filter(m => m.mode === 'chase'); if (!foes.length) return; if (h.hp < w.maxHp * 0.6 && foes.some(m => Math.hypot(m.x - h.x, m.y - h.y) < 1.4)) w.use('roll'); if (foes.length > 1 || foes[0].hp > w.totals.attack * 3) { w.use('rain'); w.use('triple'); } w.use('power'); }
 /** The knight stuns what is about to hit him, rushes at what is far, and guards against groups and bosses. */
 function knightSkills(w: World) { const h = w.hero, foes = w.monsters.filter(m => m.mode === 'chase'), near = foes.filter(m => Math.hypot(m.x - h.x, m.y - h.y) < 2.2); if (near.some(m => m.windup > 0)) w.use('bash'); if (!near.length && foes.some(m => Math.hypot(m.x - h.x, m.y - h.y) < 6)) w.use('dash'); if (near.length > 2 || near.some(m => m.maxHp > 2000)) w.use('guard'); }
-/** Goes to Lolo Andoy whenever he has something, and takes it. True while the robot is busy with that. */
+/** Goes to Ed Calooy whenever he has something, and takes it. True while the robot is busy with that. */
 function elder(w: World): boolean {
   const h = w.hero, s = w.quest.state; if (s !== 'new' && s !== 'ready') return false;
   const foe = w.monsters.filter(m => m.mode === 'chase' && m.slip <= 0 && Math.hypot(m.x - h.x, m.y - h.y) < 4).sort((a, b) => Math.hypot(a.x - h.x, a.y - h.y) - Math.hypot(b.x - h.x, b.y - h.y))[0]; if (foe) { if (h.target === null) w.attack(foe.id); return true; }   // fight only what attacks on the way

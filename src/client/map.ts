@@ -73,8 +73,8 @@ function draw(c: CanvasRenderingContext2D, w: World, at: (p: Point) => Point, si
     c.save(); c.translate(size.w / 2 + Math.cos(a) * k, size.h / 2 + Math.sin(a) * k); c.rotate(a); c.beginPath(); c.moveTo(11, 0); c.lineTo(-7, -9); c.lineTo(-3, 0); c.lineTo(-7, 9); c.closePath(); c.fillStyle = '#ffd35e'; c.strokeStyle = INK; c.lineWidth = 3; c.stroke(); c.fill(); c.restore();
   }
   const news = state === 'new' ? '!' : state === 'ready' ? '?' : '';
-  for (const [p, letter, color] of [[COUNTER, '$', '#e8a92f'], [ELDER, news || 'L', news ? '#ffd35e' : CREAM]] as const) {
-    let s = at(p); if (!big) { const away = Math.hypot(h.x - CAMP.x, h.y - CAMP.y) > 16; if (away && (letter === 'L' || (letter === '$' && news))) continue; s = { x: Math.max(12, Math.min(size.w - 12, s.x)), y: Math.max(12, Math.min(size.h - 12, s.y)) }; }   // the shop waits at the edge of the small map
+  for (const [p, letter, color] of [[COUNTER, '$', '#e8a92f'], [ELDER, news || 'E', news ? '#ffd35e' : CREAM]] as const) {
+    let s = at(p); if (!big) { const away = Math.hypot(h.x - CAMP.x, h.y - CAMP.y) > 16; if (away && (letter === 'E' || (letter === '$' && news))) continue; s = { x: Math.max(12, Math.min(size.w - 12, s.x)), y: Math.max(12, Math.min(size.h - 12, s.y)) }; }   // the shop waits at the edge of the small map
     c.fillStyle = color; c.strokeStyle = INK; c.lineWidth = 2.5; c.beginPath(); c.roundRect(s.x - 9, s.y - 9, 18, 18, 5); c.fill(); c.stroke(); c.font = '800 14px "Alegreya Sans",sans-serif'; c.fillStyle = INK; c.fillText(letter, s.x, s.y + 1);
   }
   if (big) for (const l of LABELS) { const s = { x: l.at.x * size.w / SHEET.w, y: l.at.y * size.w / SHEET.w }; c.lineWidth = 6; c.strokeStyle = INK; c.font = '600 23px "Grenze Gotisch",Georgia,serif'; c.strokeText(l.name, s.x, s.y); c.fillStyle = CREAM; c.fillText(l.name, s.x, s.y); words(l.levels, s.x, s.y + 19, 14, '#ffd35e'); }

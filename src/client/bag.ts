@@ -107,7 +107,7 @@ function gemDetail(id: GemId): HTMLElement[] {
 
 function toolDetail(id: ToolId): HTMLElement[] {
   const t = TOOLS[id], title = line(t.name, 'strong'); title.style.color = t.color;
-  return [title, line(`${t.about}. You have ${countTools(world.hero.tools, id)}.`), line('To use it, open the Gear tab and choose an item.'), line(id === 'rise' ? 'Monsters rarely drop it. The Alpha sometimes has one, and the kapre always does.' : t.price ? 'Monsters drop it now and then, and Aling Rosa sells it.' : 'Monsters rarely drop it. The kapre has it half the time.')];
+  return [title, line(`${t.about}. You have ${countTools(world.hero.tools, id)}.`), line('To use it, open the Gear tab and choose an item.'), line(id === 'rise' ? 'Monsters rarely drop it. The Alpha sometimes has one, and the kapre always does.' : t.price ? 'Monsters drop it now and then, and Jeseka Soco sells it.' : 'Monsters rarely drop it. The kapre has it half the time.')];
 }
 
 export function updateBag() {

@@ -9,7 +9,7 @@ import { World } from '../src/shared/world';
 import { seeded } from './play';
 
 const toElder = (w: World) => Object.assign(w.hero, { x: ELDER.x + 1.2, y: ELDER.y + 0.4, path: [], target: null });
-/** Start on a given quest, standing beside Lolo Andoy. */
+/** Start on a given quest, standing beside Ed Calooy. */
 const on = (id: string, level = LEVEL_CAP, kind: ClassId = 'knight') => { const w = new World(seeded(5)); if (kind !== 'knight') w.switchTo(kind); w.hero.level = level; w.hero.points = (level - 1) * 3; w.hero.quest = { id, taken: false, count: 0, hunts: 0 }; toElder(w); return w; };
 /** Really defeat one monster, with a skill. */
 const kill = (w: World, kind: MonsterKind, south = false) => {
@@ -26,7 +26,7 @@ describe('quests', () => {
     const m = buildMap(); for (const q of [...QUESTS, ...HUNTS]) { const g = q.goal; if (g.type !== 'kill') continue; const p = PACKS.filter(v => v.kind === g.kind && (!g.south || v.y > SOUTH)); expect(p.length, q.id).toBeGreaterThan(0); expect(Math.min(...p.map(v => v.level)), q.id).toBeLessThanOrEqual(q.level + 1); }
     const end = findPath(m, START, { x: ELDER.x + 1.2, y: ELDER.y + 0.4 }).at(-1)!, w = new World(seeded(1)); Object.assign(w.hero, end); expect(w.atElder).toBe(true);
   });
-  it('are accepted and rewarded only beside Lolo Andoy', () => {
+  it('are accepted and rewarded only beside Ed Calooy', () => {
     const w = new World(seeded(2)); Object.assign(w.hero, { x: 30.5, y: 44 }); expect(w.quest.state).toBe('new'); expect(w.acceptQuest()).toBe(false);
     toElder(w); expect(w.acceptQuest()).toBe(true); expect(w.acceptQuest()).toBe(false); w.hero.quest.count = 5; expect(w.quest.state).toBe('ready');
     Object.assign(w.hero, { x: 30.5, y: 44 }); expect(w.claimQuest()).toBe('not ready'); toElder(w); expect(w.claimQuest()).toBe('done'); expect(w.claimQuest()).toBe('not ready');

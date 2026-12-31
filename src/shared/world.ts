@@ -33,7 +33,7 @@ export interface Hero extends Point {
   hop: { ux: number; uy: number; left: number } | null; hopIn: number;
   /** Seconds left of Iron Guard. */
   guard: number;
-  /** How far this character is with Lolo Andoy's quests. */
+  /** How far this character is with Ed Calooy's quests. */
   quest: QuestLog;
 }
 /** A burning ember on its way down. Whoever still stands in the circle when it lands gets hurt. */

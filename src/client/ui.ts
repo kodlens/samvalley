@@ -33,7 +33,7 @@ export function zone(z: Zone, level: number) {
   banner(p.name); if (p.hint) log(level < p.level ? p.warning : p.hint, level < p.level ? '#ff9d8a' : '#ffd35e');
 }
 /** What the village elder says, depending on how far you have come. */
-export const advice = (level: number) => level < 3 ? 'The boars west of town are a good start. Sell what you do not need to Aling Rosa.' : level < 5 ? 'Follow the road south to the lowlands. The groups are bigger there, and give more XP.' : level < 9 ? 'Take the trail east to the pine forest. A sigbin you have hurt will come at you from behind.' : level < 12 ? 'When a tikbalang stops and lowers its head, step aside. It cannot turn.' : 'The kapre waits past the grove. Carry tonics, never stand where his embers fall, and roll or step aside when he runs at you.';
+export const advice = (level: number) => level < 3 ? 'The boars west of town are a good start. Sell what you do not need to Jeseka Soco.' : level < 5 ? 'Follow the road south to the lowlands. The groups are bigger there, and give more XP.' : level < 9 ? 'Take the trail east to the pine forest. A sigbin you have hurt will come at you from behind.' : level < 12 ? 'When a tikbalang stops and lowers its head, step aside. It cannot turn.' : 'The kapre waits past the grove. Carry tonics, never stand where his embers fall, and roll or step aside when he runs at you.';
 export const playing = () => $('help').hidden && $('moved').hidden;
 
 export function setupUi(world: World, returning: boolean, fx: SwordFx, visit: (who: 'shop' | 'elder') => void) {

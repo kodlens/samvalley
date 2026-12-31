@@ -47,7 +47,7 @@ class Valley extends Phaser.Scene {
     for (const p of this.world.map.props) {
       const b = PROP[p.kind], at = iso(p.x + 0.5, p.y + 0.5, this.world.map.height[index(p.x, p.y)]);
       const i = this.add.image(at.x, at.y, p.kind).setOrigin(0.5, b.foot / b.h).setScale(0.5).setDepth(p.x + p.y + 1);
-      if (p.kind === 'stall') { this.stall = at; this.sign(at.x, at.y - 166, 'Shop'); } if (p.kind === 'elder') this.elder = at;
+      if (p.kind === 'stall') { this.stall = at; this.sign(at.x, at.y - 184, 'Jeseka Soco'); this.sign(at.x, at.y - 168, 'Shop', '#f7e8c9'); } if (p.kind === 'elder') { this.elder = at; this.sign(at.x, at.y - 93, 'Ed Calooy'); }
       if (p.kind === 'fire') this.fires.push(i); this.scenery.push(i);
       if (b.h > 120 && p.kind !== 'hut' && p.kind !== 'stall') this.trees.push({ i, tall: b.foot, wide: b.w / 2 });
     }
@@ -98,7 +98,7 @@ class Valley extends Phaser.Scene {
     if (this.errand === 'shop' ? this.world.atShop : Math.hypot(h.x - ELDER.x, h.y - ELDER.y) < 2) { if (this.errand === 'shop') openShop(); else openQuests(advice(h.level)); this.errand = null; h.path = []; }
     else if (!h.path.length) this.errand = null;
   }
-  private sign(x: number, y: number, t: string) { this.add.text(x, y, t, { fontFamily: '"Alegreya Sans",sans-serif', fontStyle: '800', fontSize: '15px', color: '#ffd35e', stroke: '#2a1c17', strokeThickness: 4, resolution: 3 }).setOrigin(0.5).setDepth(870); }
+  private sign(x: number, y: number, t: string, color = '#ffd35e') { this.add.text(x, y, t, { fontFamily: '"Alegreya Sans",sans-serif', fontStyle: '800', fontSize: '15px', color, stroke: '#2a1c17', strokeThickness: 4, resolution: 3 }).setOrigin(0.5).setDepth(870); }
   private click(q: Phaser.Input.Pointer, first: boolean) {
     if (!playing()) return;
     const w = this.cameras.main.getWorldPoint(q.x, q.y), foe = first ? this.foeAt(w.x, w.y) : null;
@@ -268,7 +268,7 @@ class Valley extends Phaser.Scene {
     if (h.roll) { const way = iso(h.roll.ux, h.roll.uy).x < 0 ? -1 : 1; tilt = way * (1 - h.roll.left / ROLL.reach) * Math.PI * 2; x -= 24 * Math.sin(tilt); y += 24 * Math.cos(tilt) - 24; this.me.sprite.setPosition(x, y).setRotation(tilt); }
     const g = gripOf(h.kind, pose, back); this.fx.update(dt, look, { x, y, grip: { ...g, y: g.y * breath }, flip, back, tilt, depth: h.x + h.y, swing: this.swing > 0 ? 1 - this.swing / 0.26 : 0, draw: h.kind === 'archer' ? drawOf(pose) : 0, alive: w.alive }); this.renderArrows(dt);
 
-    this.renderLoot(t); const q0 = w.quest.state, sign = q0 === 'new' ? '!' : q0 === 'ready' ? '?' : ''; if (this.badge.text !== sign) this.badge.setText(sign); this.badge.setY(this.elder.y - 92 + (calm ? 0 : Math.sin(t * 4) * 4));   // Lolo Andoy has something for you
+    this.renderLoot(t); const q0 = w.quest.state, sign = q0 === 'new' ? '!' : q0 === 'ready' ? '?' : ''; if (this.badge.text !== sign) this.badge.setText(sign); this.badge.setY(this.elder.y - 100 + (calm ? 0 : Math.sin(t * 4) * 4));   // Ed Calooy has something for you
     for (const i of this.scenery) i.setVisible(this.near(i.x, i.y));
     this.bars.clear(); this.danger(dt); this.renderSkills(dt);
     w.monsters.forEach((m, k) => this.renderFoe(m, this.foes[k], dt));

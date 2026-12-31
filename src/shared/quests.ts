@@ -5,7 +5,7 @@ import { BASES, SLOTS, plusOf, type Base, type BaseId, type Gear, type Item, typ
 import { GEM_KINDS, addGems, countGems, type GemId, type Pouch } from './gems';
 import type { ToolBox } from './tools';
 
-/** What Lolo Andoy asks for. Kills count only after the quest is accepted. The others look at what the hero has right now. */
+/** What Ed Calooy asks for. Kills count only after the quest is accepted. The others look at what the hero has right now. */
 export type Goal =
   | { type: 'kill'; kind: MonsterKind; count: number; /** Only those in the southern lowlands. */ south?: boolean }
   | { type: 'wear' }                    // wear any gear
@@ -34,7 +34,7 @@ export const QUESTS: Quest[] = [
   { id: 'sigbin', level: 5, title: 'Eyes in the Pines', goal: { type: 'kill', kind: 'sigbin', count: 12 }, reward: { gold: 200, xp: 430, tools: { plus: 3 } },
     ask: 'Sigbin hunt in the pine forest, east of here. Defeat 12 of them.', thanks: 'You walked among them and came back. These stones make gear stronger. Put them all on one piece.' },
   { id: 'temper', level: 6, title: 'Stronger Steel', goal: { type: 'plus', plus: 2 }, reward: { gold: 250, xp: 380, gems: ['fire1', 'blood0'] },
-    ask: 'What waits in the east will not fear plain gear. Use Plus Stones to raise one piece of your gear to +2. Aling Rosa sells more of them.', thanks: 'Good work. Better gear can carry better gems.' },
+    ask: 'What waits in the east will not fear plain gear. Use Plus Stones to raise one piece of your gear to +2. Jeseka Soco sells more of them.', thanks: 'Good work. Better gear can carry better gems.' },
   { id: 'pack', level: 7, title: 'The Deep Forest', goal: { type: 'kill', kind: 'sigbin', count: 15, south: true }, reward: { gold: 300, xp: 650, tools: { rise: 1 } },
     ask: 'The largest packs live in the south of the forest. Defeat 15 sigbin there.', thanks: 'This stone raises gear to a better class. Choose well what you use it on.' },
   { id: 'cries', level: 9, title: 'Cries in the Grove', goal: { type: 'kill', kind: 'tiyanak', count: 12 }, reward: { gold: 400, xp: 1100, item: { slot: 'armor', tier: 4, quality: 2, sockets: 1 } },
@@ -53,7 +53,7 @@ export const HUNTS: Quest[] = [
   { id: 'hunt', level: 12, title: 'Hunt: Kapre', goal: { type: 'kill', kind: 'kapre', count: 1 }, reward: { gold: 400, tools: { plus: 2, forge: 1 } }, ask: 'I smell his cigar in the wind again. Defeat the Kapre.', thanks: 'He always comes back. So do you.' },
 ];
 
-/** How far a character is with Lolo Andoy: the quest it is on, whether it was accepted, what was counted, and how many hunts are done. */
+/** How far a character is with Ed Calooy: the quest it is on, whether it was accepted, what was counted, and how many hunts are done. */
 export interface QuestLog { id: string; taken: boolean; count: number; hunts: number }
 export const newLog = (): QuestLog => ({ id: QUESTS[0].id, taken: false, count: 0, hunts: 0 });
 export const isNewLog = (l: QuestLog) => l.id === QUESTS[0].id && !l.taken;
