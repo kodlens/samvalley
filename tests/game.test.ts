@@ -4,6 +4,7 @@ import { COUNTER, ELDER, FOREST, GROVE, SOUTH, START, buildMap, findPath, lineCl
 import { GEM_RULES, addGems, countGems, gemEffect, gemName, nextGem, type GemId } from '../src/shared/gems';
 import { BASES, LOOT, PLUS, QUALITY, SLOTS, TIERS, baseOf, itemBonus, itemName, rollItem, type Base, type BaseId, type Item } from '../src/shared/items';
 import { lookOf } from '../src/client/look';
+import { fromSheet, onSheet, threat } from '../src/client/map';
 import { BOWS } from '../src/client/archer';
 import { SWORDS, grip, swingAt } from '../src/client/hero';
 import { SHOP, buyPrice, sellPrice, stock } from '../src/shared/shop';
@@ -29,6 +30,12 @@ describe('rules', () => {
 
 /** A save the way versions 1 to 3 stored it: one hero, all at the top level. */
 const flat = (s: Save, version = 3) => { const { heroes, playing, ...rest } = s; return { ...rest, ...heroes[playing]!, version }; };
+
+describe('the map screen', () => {
+  it('finds the same place again from a click', () => { const rng = seeded(4); for (let k = 0; k < 200; k++) { const p = { x: rng() * WIDE, y: rng() * DEEP }, q = fromSheet(onSheet(p))!; expect(q.x).toBeCloseTo(p.x); expect(q.y).toBeCloseTo(p.y); } });
+  it('ignores clicks beside the valley', () => { expect(fromSheet({ x: 2, y: 2 })).toBeNull(); expect(fromSheet({ x: 1200, y: 600 })).toBeNull(); });
+  it('warns about groups that are too strong', () => { const p = (level: number, kind: 'boar' | 'kapre' = 'boar') => ({ x: 0, y: 0, count: 1, level, kind }); expect([threat(p(1), 1), threat(p(2), 1), threat(p(3), 1), threat(p(1), 9), threat(p(13, 'kapre'), 11), threat(p(13, 'kapre'), 12)]).toEqual(['fair', 'careful', 'strong', 'weak', 'strong', 'careful']); });
+});
 
 describe('map', () => {
   const m = buildMap();
@@ -417,7 +424,7 @@ describe('saves from before the Unique class', () => {
   it('keep every item in the class it had', () => {
     const s = readSave(old(0, 1, 2, 3))!; expect(heroIn(s).bag.map(i => QUALITY[i.quality].name)).toEqual(['Plain', 'Refined', 'Elite', 'Epic']); expect(QUALITY[heroIn(s).gear.weapon!.quality].name).toBe('Epic');
   });
-  it('are converted only once', () => { const s = readSave(old(0, 1, 2, 3))!; expect(s.version).toBe(4); expect(readSave(JSON.stringify(s))).toEqual(s); });
+  it('are converted only once', () => { const s = readSave(old(0, 1, 2, 3))!; expect(s.version).toBe(5); expect(readSave(JSON.stringify(s))).toEqual(s); });
   it('still refuse classes that did not exist', () => expect(readSave(old(4))).toBeNull());
 });
 
@@ -504,7 +511,7 @@ describe('plus stones', () => {
   it('show in the name, and stay when the gear is forged', () => { const { w, i, h } = setup(); expect(itemName(i)).toBe('Refined Chain Hauberk'); i.plus = 4; h.tools = { forge: 1 }; expect(w.forge('a')).toBe(true); expect(itemName(i)).toBe('Refined Steel Plate +4'); expect(i.gems).toEqual(['earth0']); });
   it('are saved, and older saves start with none', () => {
     const { w, i, h } = setup(); h.level = 1; expect(readSave(JSON.stringify(flat(w.toSave(), 2)))).toEqual(w.toSave()); i.plus = 7; const s = w.toSave(); expect(heroIn(readSave(JSON.stringify(s))!).bag[0].plus).toBe(7);
-    for (const plus of [-1, 10, 1.5, '3']) expect(readSave(JSON.stringify({ ...flat(s), bag: [{ ...i, plus }] }))).toBeNull(); expect(readSave(JSON.stringify({ ...s, version: 5 }))).toBeNull();
+    for (const plus of [-1, 10, 1.5, '3']) expect(readSave(JSON.stringify({ ...flat(s), bag: [{ ...i, plus }] }))).toBeNull(); expect(readSave(JSON.stringify({ ...s, version: 6 }))).toBeNull();
   });
   it('are for sale, but never turn a profit', () => { const { w, i, h } = setup(); h.gold = 200; Object.assign(h, COUNTER); expect(w.buyTool('plus')).toBe(true); expect(h.gold).toBe(0); const before = sellPrice(i); w.strengthen('a'); expect(sellPrice(i) - before).toBe(50); expect(sellPrice(i) - before).toBeLessThan(TOOLS.plus.price); });
   it('protect Plain gear from being sold in bulk', () => { const { w, i, h } = setup(); i.quality = 0; i.plus = 1; h.bag.push({ ...i, id: 'b', gems: [], plus: undefined }); Object.assign(h, COUNTER); w.sellPlain(); expect(h.bag).toEqual([i]); });

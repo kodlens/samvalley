@@ -12,6 +12,8 @@ import { drawOf } from './archer';
 import { HERO_BOX, STILL, gripOf, heroKey } from './hero';
 import { lookOf } from './look';
 import { FOE } from './sigbin';
+import { setupMap } from './map';
+import { openQuests } from './quests';
 import { LAND, PIECE, PROP, RISE, TH, TW, iso, paintAll } from './art';
 import { paintGem, paintTool, paintGold, paintIcon, artOf } from './icons';
 import { TOOLS, TOOL_IDS } from '../shared/tools';
@@ -33,7 +35,7 @@ class Valley extends Phaser.Scene {
   private fx!: SwordFx;
   private me!: Actor; private foes: Actor[] = []; private bars!: Phaser.GameObjects.Graphics; private mark!: Phaser.GameObjects.Image; private focus!: Phaser.GameObjects.Image;
   private fires: Phaser.GameObjects.Image[] = []; private mists: { i: Phaser.GameObjects.Image; v: number }[] = [];
-  private bank = 0; private swing = 0; private whirl = 0; private held = 0; private hover: number | null = null; private wasInCamp = true; private was: Zone = 'terraces'; private floor!: Phaser.GameObjects.Graphics; private stall = { x: 0, y: 0 }; private elder = { x: 0, y: 0 }; private errand: 'shop' | 'elder' | null = null; private bubble: Phaser.GameObjects.Text | null = null; private cryIn = 2; private trees: { i: Phaser.GameObjects.Image; tall: number; wide: number }[] = [];
+  private bank = 0; private swing = 0; private whirl = 0; private held = 0; private hover: number | null = null; private wasInCamp = true; private was: Zone = 'terraces'; private floor!: Phaser.GameObjects.Graphics; private stall = { x: 0, y: 0 }; private elder = { x: 0, y: 0 }; private errand: 'shop' | 'elder' | null = null; private badge!: Phaser.GameObjects.Text; private cryIn = 2; private trees: { i: Phaser.GameObjects.Image; tall: number; wide: number }[] = [];
 
   create() {
     paintAll(this, this.world.map);
@@ -55,6 +57,7 @@ class Valley extends Phaser.Scene {
     this.fx = new SwordFx(this); this.fx.level = loadEffects();
     this.foes = this.world.monsters.map(m => actor(`${m.kind}-0`, FOE[m.kind].foot, FOE[m.kind].h));
     this.world.monsters.forEach((m, k) => { if (m.kind === 'sigbin') this.foes[k].eyes = this.add.image(0, 0, `${m.kind}-eyes`).setOrigin(0.5, FOE[m.kind].foot / FOE[m.kind].h).setScale(0.5 * FOE[m.kind].big).setVisible(false); });
+    this.badge = this.add.text(this.elder.x, this.elder.y, '', { fontFamily: '"Alegreya Sans",sans-serif', fontStyle: '800', fontSize: '42px', color: '#ffd35e', stroke: '#2a1c17', strokeThickness: 8, resolution: 3 }).setOrigin(0.5, 1).setDepth(870);
     this.floor = this.add.graphics().setDepth(-4.5);
     this.bars = this.add.graphics().setDepth(900);
     for (let k = 0; k < 52; k++) { const i = this.add.image(LAND.x + Math.random() * LAND.w, Math.random() * LAND.h, 'mist').setScale(1.2 + Math.random() * 1.6).setAlpha(0.16 + Math.random() * 0.16).setDepth(950); this.mists.push({ i, v: 5 + Math.random() * 9 }); }
@@ -62,7 +65,8 @@ class Valley extends Phaser.Scene {
     const p = iso(this.world.hero.x, this.world.hero.y); this.cameras.main.centerOn(p.x, p.y);
     this.input.on('pointerdown', (q: Phaser.Input.Pointer) => this.click(q, true));
     pointer.at = () => { const q = this.input.activePointer; if (q.wasTouch || (!q.x && !q.y)) return null; const v = this.cameras.main.getWorldPoint(q.x, q.y); return this.ground(v.x, v.y); };
-    setupUi(this.world, !!this.saved, this.fx);
+    setupMap(this.world, p => { this.errand = null; this.world.moveTo(p); }, who => this.visit(who));
+    setupUi(this.world, !!this.saved, this.fx, who => this.visit(who));
     window.addEventListener('pagehide', () => { keep(this.world); saveNow(); }); document.addEventListener('visibilitychange', () => { if (document.hidden) { keep(this.world); saveNow(); } });
   }
   private fit() { this.cameras.main.setZoom(Phaser.Math.Clamp(Math.min(this.scale.height / 600, this.scale.width / 480), 0.75, 1.7)); }
@@ -91,12 +95,8 @@ class Valley extends Phaser.Scene {
   private visit(who: 'shop' | 'elder') { this.errand = who; this.world.moveTo(who === 'shop' ? COUNTER : { x: ELDER.x + 1.2, y: ELDER.y + 0.4 }); this.arrive(); }
   private arrive() {
     const h = this.world.hero; if (!this.errand) return;
-    if (this.errand === 'shop' ? this.world.atShop : Math.hypot(h.x - ELDER.x, h.y - ELDER.y) < 2) { if (this.errand === 'shop') openShop(); else this.say(advice(h.level)); this.errand = null; h.path = []; }
+    if (this.errand === 'shop' ? this.world.atShop : Math.hypot(h.x - ELDER.x, h.y - ELDER.y) < 2) { if (this.errand === 'shop') openShop(); else openQuests(advice(h.level)); this.errand = null; h.path = []; }
     else if (!h.path.length) this.errand = null;
-  }
-  private say(t: string) {
-    this.bubble?.destroy(); const b = this.bubble = this.add.text(this.elder.x, this.elder.y - 104, t, { fontFamily: '"Alegreya Sans",sans-serif', fontStyle: '700', fontSize: '15px', color: '#2a1c17', backgroundColor: '#f7e8c9', padding: { x: 10, y: 7 }, align: 'center', wordWrap: { width: 210 }, resolution: 3 }).setOrigin(0.5, 1).setDepth(970);
-    this.time.delayedCall(6500, () => { b.destroy(); if (this.bubble === b) this.bubble = null; });
   }
   private sign(x: number, y: number, t: string) { this.add.text(x, y, t, { fontFamily: '"Alegreya Sans",sans-serif', fontStyle: '800', fontSize: '15px', color: '#ffd35e', stroke: '#2a1c17', strokeThickness: 4, resolution: 3 }).setOrigin(0.5).setDepth(870); }
   private click(q: Phaser.Input.Pointer, first: boolean) {
@@ -268,7 +268,7 @@ class Valley extends Phaser.Scene {
     if (h.roll) { const way = iso(h.roll.ux, h.roll.uy).x < 0 ? -1 : 1; tilt = way * (1 - h.roll.left / ROLL.reach) * Math.PI * 2; x -= 24 * Math.sin(tilt); y += 24 * Math.cos(tilt) - 24; this.me.sprite.setPosition(x, y).setRotation(tilt); }
     const g = gripOf(h.kind, pose, back); this.fx.update(dt, look, { x, y, grip: { ...g, y: g.y * breath }, flip, back, tilt, depth: h.x + h.y, swing: this.swing > 0 ? 1 - this.swing / 0.26 : 0, draw: h.kind === 'archer' ? drawOf(pose) : 0, alive: w.alive }); this.renderArrows(dt);
 
-    this.renderLoot(t);
+    this.renderLoot(t); const q0 = w.quest.state, sign = q0 === 'new' ? '!' : q0 === 'ready' ? '?' : ''; if (this.badge.text !== sign) this.badge.setText(sign); this.badge.setY(this.elder.y - 92 + (calm ? 0 : Math.sin(t * 4) * 4));   // Lolo Andoy has something for you
     for (const i of this.scenery) i.setVisible(this.near(i.x, i.y));
     this.bars.clear(); this.danger(dt); this.renderSkills(dt);
     w.monsters.forEach((m, k) => this.renderFoe(m, this.foes[k], dt));

@@ -18,6 +18,8 @@
   </div>
 </section>
 <section id="target" hidden><b id="tName"></b><div class="bar hp"><i id="tHp"></i></div><small id="tBlurb"></small></section>
+<button id="openMap" aria-label="Open the map" title="Map (N)"><canvas id="mini"></canvas><b>Map</b><kbd>N</kbd></button>
+<button id="tracker" title="Your quest"></button>
 <div id="banner" aria-live="polite"></div>
 <section id="stats" hidden>
   <button class="close" aria-label="Close Hero" title="Close (Esc)">✕</button>
@@ -52,6 +54,19 @@
   <div id="fighters"></div>
   <p>Your characters share gold, gems, tools and tonics. Each has its own level, bag and gear.</p>
 </section>
+<section id="quests" hidden>
+  <button class="close" aria-label="Close Quests" title="Close (Esc)">✕</button>
+  <h2>Lolo Andoy</h2>
+  <div id="questBody" aria-live="polite"></div>
+  <button id="questDo">Accept quest</button>
+</section>
+<section id="map" hidden>
+  <button class="close" aria-label="Close Map" title="Close (Esc)">✕</button>
+  <h2>Map of SamValley</h2>
+  <p>Click a place to walk there. Numbers are monster levels: <b class="fair">fair</b>, <b class="careful">careful</b>, <b class="strong">too strong</b>.</p>
+  <div id="frame"><canvas id="chart" role="img" aria-label="Map of the valley with the monster groups and their levels"></canvas></div>
+  <div class="acts"><button id="to-shop">Walk to the shop ($)</button><button id="to-elder">Walk to Lolo Andoy (L)</button></div>
+</section>
 <section id="sounds" hidden>
   <button class="close" aria-label="Close Sound" title="Close (Esc)">✕</button>
   <h2>Sound</h2>
@@ -76,7 +91,7 @@
   <button id="sound" title="Sound settings (M mutes)"><b>Sound</b><kbd>M</kbd></button>
 </nav>
 <div id="help"><h1>SamValley</h1><p>Legend of the Great Gem</p>
-<ul id="tips"><li><b>Click</b> the ground to walk, or hold to keep walking</li><li><b>Click a monster</b> to attack it</li><li><b>1 to 4</b> or the picture buttons to use your skills</li><li><b>Space</b> to dash toward the mouse</li><li><b>Click an item</b> on the ground to pick it up, or press F</li><li>Return to <b>town</b> to heal and shop, or press Q to drink a tonic</li></ul>
+<ul id="tips"><li><b>Click</b> the ground to walk, or hold to keep walking</li><li><b>Click a monster</b> to attack it</li><li><b>1 to 4</b> or the picture buttons to use your skills</li><li><b>Space</b> to dash toward the mouse</li><li><b>Click an item</b> on the ground to pick it up, or press F</li><li><b>N</b> or the small map to open the big map</li><li>Talk to <b>Lolo Andoy</b> in town for quests</li><li>Return to <b>town</b> to heal and shop, or press Q to drink a tonic</li></ul>
 <div id="choice" hidden><p id="question"></p><div id="answers"></div></div>
 <form id="newPassword" hidden><label>New password<input id="password2" type="password" autocomplete="new-password" minlength="8" maxlength="72" required></label><button>Set new password</button></form>
 <button id="play" disabled>Loading...</button>

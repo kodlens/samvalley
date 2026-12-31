@@ -11,7 +11,7 @@ const $ = (id: string) => document.getElementById(id)!;
 const NAMES: Record<keyof Bonus, (v: number) => string> = {
   attack: v => `+${v.toFixed(1)} attack`, defense: v => `+${v.toFixed(0)} defense`, health: v => `+${v} health`, crit: v => `+${(v * 100).toFixed(1)}% critical`, move: v => `+${(v * 100).toFixed(1)}% speed`,
 };
-const about = (i: Item) => { const b = itemBonus(i); return [...(Object.keys(NAMES) as (keyof Bonus)[]).filter(k => b[k]).map(k => NAMES[k](b[k])), ...(i.sockets ? [`${i.sockets} socket${i.sockets > 1 ? 's' : ''}`] : [])].join(', '); };
+export const about = (i: Item) => { const b = itemBonus(i); return [...(Object.keys(NAMES) as (keyof Bonus)[]).filter(k => b[k]).map(k => NAMES[k](b[k])), ...(i.sockets ? [`${i.sockets} socket${i.sockets > 1 ? 's' : ''}`] : [])].join(', '); };
 let world: World, changed: () => void, tab: 'buy' | 'sell' = 'buy', drawn = '';
 
 function row(id: string, picture: string, name: string, color: string, note: string, price: string, off: boolean, act: () => boolean, quality?: number) {
@@ -27,7 +27,7 @@ export function setupShop(w: World, onChange: () => void) {
   for (const t of ['buy', 'sell'] as const) $(`tab-${t}`).addEventListener('click', () => { tab = t; drawn = ''; $('wares').scrollTop = 0; });
   $('closeShop').addEventListener('click', () => { $('shop').hidden = true; });
 }
-export function openShop() { $('bag').hidden = $('stats').hidden = $('sounds').hidden = $('heroes').hidden = true; $('shop').hidden = false; tab = 'buy'; drawn = ''; }
+export function openShop() { $('bag').hidden = $('stats').hidden = $('sounds').hidden = $('heroes').hidden = $('quests').hidden = $('map').hidden = true; $('shop').hidden = false; tab = 'buy'; drawn = ''; }
 
 export function updateShop() {
   if ($('shop').hidden) return;

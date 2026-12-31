@@ -1,10 +1,11 @@
 import { ARROW_SPEED, FIGHT, HERO, LOWLAND_XP, MONSTERS, MONSTER_AI, PACKS, type MonsterKind, type Pack, type Stat } from './data';
 import { CLASSES, CLASS_IDS, type ClassId } from './classes';
-import { CAMP, COUNTER, SOUTH, START, buildMap, canStep, findPath, lineClear, type GameMap, type Point } from './map';
+import { CAMP, COUNTER, ELDER, SOUTH, START, buildMap, canStep, findPath, lineClear, type GameMap, type Point } from './map';
 import { GEM_RULES, addGems, countGems, gemGrade, gemKind, nextGem, rollGem, type GemId, type GemKind, type Pouch } from './gems';
 import { BASES, LOOT, QUALITY, baseOf, fits, plusOf, rollItem, type Gear, type Item, type Slot } from './items';
 import { gainXp, heroTotals, monsterStats, rollDamage, xpFor, type Rng, type Stats } from './rules';
 import { cleanName } from './names';
+import { afterQuest, counts, handOver, isNewLog, needed, newLog, progress, questOf, rewardItem, type Quest, type QuestLog } from './quests';
 import { heroIn, type HeroSave, type Save } from './save';
 import { TOOLS, TOOL_RULES, addTools, chiselFor, countTools, nextClass, nextLevel, nextPlus, rollTool, type ToolBox, type ToolId } from './tools';
 import { BASH, DASH, GUARD, HOP, POWER, RAIN, ROLL, SKILLS, SPIN, TRIPLE, type SkillId } from './skills';
@@ -32,6 +33,8 @@ export interface Hero extends Point {
   hop: { ux: number; uy: number; left: number } | null; hopIn: number;
   /** Seconds left of Iron Guard. */
   guard: number;
+  /** How far this character is with Lolo Andoy's quests. */
+  quest: QuestLog;
 }
 /** A burning ember on its way down. Whoever still stands in the circle when it lands gets hurt. */
 export interface Ember extends Point { radius: number; left: number; wait: number; damage: number; from: number }
@@ -61,7 +64,8 @@ export type GameEvent =
   | { type: 'hit'; id: number; amount: number; crit: boolean } | { type: 'kill'; id: number; xp: number }
   | { type: 'hurt'; amount: number; id: number } | { type: 'level'; level: number } | { type: 'death' } | { type: 'respawn' }
   | { type: 'took'; item: Item | null; gem: GemId | null; tool: ToolId | null; count: number; gold: number } | { type: 'full' }
-  | { type: 'wake'; id: number } | { type: 'slip'; id: number } | { type: 'aim'; id: number } | { type: 'throw'; id: number } | { type: 'hurry'; id: number } | { type: 'stun'; id: number } | { type: 'hop' } | { type: 'land'; at: Point; radius: number } | { type: 'drink' };
+  | { type: 'wake'; id: number } | { type: 'slip'; id: number } | { type: 'aim'; id: number } | { type: 'throw'; id: number } | { type: 'hurry'; id: number } | { type: 'stun'; id: number } | { type: 'hop' } | { type: 'land'; at: Point; radius: number } | { type: 'drink' }
+  | { type: 'quest'; have: number; need: number } | { type: 'reward'; quest: Quest; item: Item | null };
 
 const gap = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 /** Can it be seen and hit right now? */
@@ -92,7 +96,7 @@ export class World {
   constructor(private rng: Rng = Math.random, save: Save | null = null) {
     const kind = save?.playing ?? 'knight', mine = structuredClone(save ? heroIn(save) : newHero()); this.resting = structuredClone(save?.heroes ?? {}); delete this.resting[kind];
     this.made = save?.made ?? 0; this.dry = save?.dry ?? 0; this.gemDry = save?.gemDry ?? 0;
-    this.hero = { ...START, kind, ...mine, hp: 1, gold: save?.gold ?? 0, pouch: { ...save?.pouch }, tools: { ...save?.tools }, pick: null, tonics: save?.tonics ?? HERO.tonic.start, tonicIn: 0, path: [], target: null, attackIn: 0, aim: 0, cool: {}, roll: null, dash: null, hop: null, hopIn: 0, guard: 0, sinceHurt: 99, deadFor: 0 };
+    this.hero = { ...START, kind, quest: newLog(), ...mine, hp: 1, gold: save?.gold ?? 0, pouch: { ...save?.pouch }, tools: { ...save?.tools }, pick: null, tonics: save?.tonics ?? HERO.tonic.start, tonicIn: 0, path: [], target: null, attackIn: 0, aim: 0, cool: {}, roll: null, dash: null, hop: null, hopIn: 0, guard: 0, sinceHurt: 99, deadFor: 0 };
     this.hero.hp = this.maxHp;
     for (const pack of PACKS) for (let i = 0; i < pack.count; i++) {
       const s = monsterStats(pack.kind, pack.level), at = this.spot(pack);
@@ -104,7 +108,7 @@ export class World {
   get alive() { return this.hero.hp > 0; }
 
   /* ---- Characters ---- */
-  private pack(): HeroSave { const h = this.hero; return structuredClone({ ...(h.name ? { name: h.name } : {}), level: h.level, xp: h.xp, points: h.points, stats: h.stats, bag: h.bag, gear: h.gear }); }
+  private pack(): HeroSave { const h = this.hero; return structuredClone({ ...(h.name ? { name: h.name } : {}), level: h.level, xp: h.xp, points: h.points, stats: h.stats, bag: h.bag, gear: h.gear, ...(isNewLog(h.quest) ? {} : { quest: h.quest }) }); }
   /** One of the player's characters, or null if it was never played. */
   character(kind: ClassId): HeroSave | null { return kind === this.hero.kind ? this.hero : this.resting[kind] ?? null; }
   /** Name the character being played. Returns false if the name cannot be used. */
@@ -114,7 +118,7 @@ export class World {
   switchTo(kind: ClassId): boolean {
     const h = this.hero; if (kind === h.kind || !CLASSES[kind].ready || !this.inTown) return false;
     this.resting[h.kind] = this.pack(); const next = this.resting[kind] ?? newHero(); delete this.resting[kind];
-    Object.assign(h, { kind, name: undefined, ...next, path: [], target: null, pick: null, attackIn: 0, aim: 0, cool: {}, roll: null, dash: null, hop: null, hopIn: 0, guard: 0, sinceHurt: 99, deadFor: 0 }); h.hp = this.maxHp; this.arrows = []; this.bolts = []; this.rains = [];
+    Object.assign(h, { kind, name: undefined, quest: newLog(), ...next, path: [], target: null, pick: null, attackIn: 0, aim: 0, cool: {}, roll: null, dash: null, hop: null, hopIn: 0, guard: 0, sinceHurt: 99, deadFor: 0 }); h.hp = this.maxHp; this.arrows = []; this.bolts = []; this.rains = [];
     return true;
   }
 
@@ -194,6 +198,33 @@ export class World {
     return true;
   }
 
+  /* ---- Quests ---- */
+  get atElder() { return this.alive && gap(this.hero, ELDER) < 2.5; }
+  /** The quest at hand, and how it stands: not yet open for this level, open to accept, being done, or ready for its reward. */
+  get quest(): { quest: Quest; state: 'later' | 'new' | 'active' | 'ready'; have: number; need: number } {
+    const h = this.hero, quest = questOf(h.quest), need = needed(quest.goal), have = h.quest.taken ? progress(quest.goal, h.quest.count, h.bag, h.gear, h.pouch) : 0;
+    return { quest, state: !h.quest.taken ? h.level < quest.level ? 'later' : 'new' : have >= need ? 'ready' : 'active', have, need };
+  }
+  acceptQuest(): boolean { if (!this.atElder || this.quest.state !== 'new') return false; this.hero.quest.taken = true; return true; }
+  /** Take the reward and move on to the next quest. Says why when it cannot. */
+  claimQuest(): 'done' | 'not ready' | 'bag full' {
+    const h = this.hero, { quest, state } = this.quest, r = quest.reward; if (!this.atElder || state !== 'ready') return 'not ready';
+    if (r.item && h.bag.length >= LOOT.bagSize) return 'bag full';
+    if (quest.goal.type === 'bring') for (const g of handOver(h.pouch, quest.goal.count)) addGems(h.pouch, g, -1);
+    const item = r.item ? rewardItem(`i${++this.made}`, r.item, h.kind) : null; if (item) h.bag.push(item);
+    h.gold += r.gold; h.tonics = Math.min(HERO.tonic.most, h.tonics + (r.tonics ?? 0)); for (const g of r.gems ?? []) addGems(h.pouch, g, 1); for (const [k, n] of Object.entries(r.tools ?? {})) addTools(h.tools, k as ToolId, n);
+    h.quest = afterQuest(h.quest); this.events.push({ type: 'reward', quest, item }); if (r.xp) this.learn(r.xp);
+    return 'done';
+  }
+  private countKill(m: Monster) {
+    const h = this.hero, g = questOf(h.quest).goal; if (!h.quest.taken || g.type !== 'kill' || !counts(g, m.pack) || h.quest.count >= g.count) return;
+    h.quest.count++; this.events.push({ type: 'quest', have: h.quest.count, need: g.count });
+  }
+  private learn(xp: number) {
+    const h = this.hero, g = gainXp(h.level, h.xp, xp), up = g.level > h.level; h.level = g.level; h.xp = g.xp; h.points += g.points;
+    if (up) { h.hp = this.maxHp; this.events.push({ type: 'level', level: h.level }); }
+  }
+
   /* ---- The town shop ---- */
   get atShop() { return this.alive && gap(this.hero, COUNTER) < 2.5; }
   private pay(cost: number) { if (!this.atShop || this.hero.gold < cost) return false; this.hero.gold -= cost; return true; }
@@ -217,7 +248,7 @@ export class World {
   sellPlain(): number { return this.plainGear.reduce((n, i) => n + this.sell(i.id), 0); }
   toSave(): Save {
     const h = this.hero, all = { ...structuredClone(this.resting), [h.kind]: this.pack() } as Save['heroes'], heroes: Save['heroes'] = {}; for (const k of CLASS_IDS) if (all[k]) heroes[k] = all[k];   // always in the same order, so equal saves look equal
-    return { version: 4, playing: h.kind, heroes, gold: h.gold, made: this.made, dry: this.dry, pouch: { ...h.pouch }, gemDry: this.gemDry, tonics: h.tonics, tools: { ...h.tools } };
+    return { version: 5, playing: h.kind, heroes, gold: h.gold, made: this.made, dry: this.dry, pouch: { ...h.pouch }, gemDry: this.gemDry, tonics: h.tonics, tools: { ...h.tools } };
   }
   spend(stat: Stat) {
     const h = this.hero; if (h.points < 1 || !this.alive) return;
@@ -389,10 +420,7 @@ export class World {
     m.mode = 'dead'; m.time = 0; m.windup = m.cast = 0; m.charge = null; if (MONSTERS[m.kind].embers) this.embers = this.embers.filter(e => e.from !== m.id); if (h.target === m.id) h.target = null;
     const plain = Math.round(xpFor(m.kind, m.level, h.level) * (m.pack.y > SOUTH ? LOWLAND_XP : 1));
     const xp = me.xpBonus ? Math.floor(plain * (1 + me.xpBonus) + this.rng()) : plain;   // the leftover fraction becomes a chance of 1 more
-    const g = gainXp(h.level, h.xp, xp), up = g.level > h.level;
-    this.events.push({ type: 'kill', id: m.id, xp }); this.rollLoot(m);
-    h.level = g.level; h.xp = g.xp; h.points += g.points;
-    if (up) { h.hp = this.maxHp; this.events.push({ type: 'level', level: h.level }); }
+    this.events.push({ type: 'kill', id: m.id, xp }); this.rollLoot(m); this.countKill(m); this.learn(xp);
   }
 
   private hurt(m: Monster, power: number) {
