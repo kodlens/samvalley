@@ -2,9 +2,10 @@ import { PACKS } from './data';
 
 /**
  * The valley: rice terraces in the west (x below FOREST), four steps of land that rise away from the camp,
- * then the pine forest, then the spirit tree grove in the far east. Pure data, no graphics.
+ * then the pine forest, then the spirit tree grove in the far east.
+ * South of SOUTH every area runs out into flat lowlands, where the big groups live. Pure data, no graphics.
  */
-export const WIDE = 88, DEEP = 40, FOREST = 40, GROVE = 64;
+export const WIDE = 88, DEEP = 64, FOREST = 40, GROVE = 64, SOUTH = 40;
 export type Ground = 'grass' | 'path' | 'paddy' | 'needles' | 'moss';
 export type Prop = 'pine' | 'banana' | 'balete' | 'rock' | 'hut' | 'fire' | 'lantern' | 'oldpine' | 'stump' | 'fern' | 'mushroom' | 'spirit' | 'root' | 'giant' | 'stall' | 'well' | 'elder';
 export interface Point { x: number; y: number }
@@ -36,7 +37,7 @@ export function buildMap(): GameMap {
   for (let y = 0; y < DEEP; y++) for (let x = 0; x < WIDE; x++) m.height[index(x, y)] = heightOf(x, y);
 
   const path = (x: number, y: number) => { if (inside(x, y)) m.ground[index(x, y)] = 'path'; };
-  for (let y = 3; y < 37; y++) { path(29, y); path(30, y); }                       // main road
+  for (let y = 3; y < 61; y++) { path(29, y); path(30, y); }                       // main road
   for (const [x, edge] of [[11, 2], [11, 1], [20, 1], [20, 0]]) for (const c of [x, x + 1]) {
     let y = 0; while (y < DEEP && slope(c, y) < EDGES[edge]) y++;
     for (let k = -2; k <= 2; k++) path(c, y + k);
@@ -44,7 +45,8 @@ export function buildMap(): GameMap {
   for (let x = 14; x < 30; x++) path(x, 35);                                       // lane to the first herds
   for (let x = 30; x < 35; x++) for (let y = 32; y < 37; y++) path(x, y);          // town square
   for (let x = 31; x < 77; x++) { path(x, 18); path(x, 19); }                       // trail through the forest to the kapre's clearing
-  for (let y = 4; y < 36; y++) { path(50, y); path(51, y); path(72, y); path(73, y); }                       // up to the ridge and down to the hollow
+  for (let y = 4; y < 61; y++) { path(50, y); path(51, y); path(73, y); path(72, y); }                       // up to the ridge, down to the hollow and into the lowlands
+  for (let x = 9; x < 81; x++) { path(x, 48); path(x, 49); }                        // the lowland road, through all three areas
   for (let y = 1; y < DEEP; y++) for (let x = 0; x < WIDE; x++) {
     const i = index(x, y), up = index(x, y - 1);
     m.stair[i] = m.ground[i] === 'path' && m.ground[up] === 'path' && m.height[up] === m.height[i] + 1;
@@ -56,6 +58,7 @@ export function buildMap(): GameMap {
   for (let y = 1; y < DEEP - 1; y++) for (let x = 1; x < FOREST - 1; x++) {
     const h = m.height[index(x, y)], u = slope(x, y) - starts[3 - h];
     if (h > 0 && u > 2 && u < 9 && (x + h * 3) % 9 < 7 && !nearPath(x, y, 1)) m.ground[index(x, y)] = 'paddy';
+    if (y > SOUTH + 1 && x % 10 > 2 && (y - SOUTH) % 8 > 2 && !nearPath(x, y, 1)) m.ground[index(x, y)] = 'paddy';   // square fields in the lowlands
   }
 
   const put = (x: number, y: number, kind: Prop, solid = true) => { m.props.push({ x, y, kind }); if (solid) m.blocked[index(x, y)] = true; };
@@ -64,7 +67,7 @@ export function buildMap(): GameMap {
   put(27, 34, 'elder'); put(32, 38, 'well'); put(34, 38, 'lantern');
   m.props.push({ x: 82, y: 13, kind: 'giant' }); for (let a = 81; a < 84; a++) for (let b = 12; b < 15; b++) m.blocked[index(a, b)] = true;
   put(64, 17, 'lantern'); put(64, 20, 'lantern'); put(32, 34, 'fire'); put(28, 32, 'lantern'); put(28, 37, 'lantern'); put(3, 3, 'balete');
-  put(40, 17, 'lantern'); put(40, 20, 'lantern'); put(61, 10, 'balete');
+  put(40, 17, 'lantern'); put(40, 20, 'lantern'); put(40, 47, 'lantern'); put(40, 50, 'lantern'); put(64, 47, 'lantern'); put(64, 50, 'lantern'); put(61, 10, 'balete');
   for (let y = 0; y < DEEP; y++) for (let x = 0; x < WIDE; x++) {
     const i = index(x, y), edge = x === 0 || y === 0 || x === WIDE - 1 || y === DEEP - 1, border = (x === FOREST - 1 || x === GROVE - 1) && m.ground[i] !== 'path';
     if (m.blocked[i]) continue;
@@ -87,6 +90,10 @@ export function buildMap(): GameMap {
     const r = hash(x + 9, y + 4);
     if (r < 0.07) put(x, y, 'pine'); else if (r < 0.1) put(x, y, 'banana'); else if (r < 0.125) put(x, y, 'rock');
   }
+  // Close every pocket that cannot be reached from town, so nothing can ever jump into one and get stuck
+  const seen = new Set([index(Math.floor(START.x), Math.floor(START.y))]);
+  for (const i of seen) { const x = i % WIDE, y = Math.floor(i / WIDE); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (canStep(m, x, y, x + a, y + b)) seen.add(index(x + a, y + b)); }
+  for (let i = 0; i < n; i++) if (!seen.has(i)) m.blocked[i] = true;
   return m;
 }
 
@@ -109,7 +116,7 @@ export function canStep(m: GameMap, ax: number, ay: number, bx: number, by: numb
 export function lineClear(m: GameMap, a: Point, b: Point, radius = 0.22) {
   const d = Math.hypot(b.x - a.x, b.y - a.y); if (d < 0.01) return true;
   const nx = -(b.y - a.y) / d * radius, ny = (b.x - a.x) / d * radius, steps = Math.ceil(d / 0.1);
-  for (const side of [-1, 1]) {
+  for (const side of radius ? [-1, 1, 0] : [0]) {                                   // both edges, and the middle: the end can lie in a corner that both edges miss
     let px = Math.floor(a.x + nx * side), py = Math.floor(a.y + ny * side);
     for (let i = 1; i <= steps; i++) {
       const x = Math.floor(a.x + (b.x - a.x) * i / steps + nx * side), y = Math.floor(a.y + (b.y - a.y) * i / steps + ny * side);
@@ -125,11 +132,13 @@ export function findPath(m: GameMap, from: Point, to: Point): Point[] {
   const sx = Math.floor(from.x), sy = Math.floor(from.y), gx = Math.floor(to.x), gy = Math.floor(to.y);
   const cost = new Map<number, number>([[index(sx, sy), 0]]), came = new Map<number, number>(), done = new Set<number>();
   const guess = (i: number) => Math.hypot(i % WIDE - gx, Math.floor(i / WIDE) - gy);
-  const open = [index(sx, sy)]; let best = open[0];
+  // The tiles to look at next, as a heap: the most promising one is always first
+  const open: { i: number; f: number }[] = []; let best = index(sx, sy);
+  const push = (i: number, f: number) => { let k = open.length; open.push({ i, f }); while (k) { const up = (k - 1) >> 1; if (open[up].f <= f) break; open[k] = open[up]; k = up; } open[k] = { i, f }; };
+  const pop = () => { const top = open[0], last = open.pop()!; if (open.length) { let k = 0; for (;;) { let c = 2 * k + 1; if (c >= open.length) break; if (c + 1 < open.length && open[c + 1].f < open[c].f) c++; if (open[c].f >= last.f) break; open[k] = open[c]; k = c; } open[k] = last; } return top.i; };
+  push(best, guess(best));
   while (open.length) {
-    let k = 0, f = Infinity;
-    for (let j = 0; j < open.length; j++) { const v = cost.get(open[j])! + guess(open[j]); if (v < f) { f = v; k = j; } }
-    const i = open.splice(k, 1)[0]; done.add(i);
+    const i = pop(); if (done.has(i)) continue; done.add(i);
     if (guess(i) < guess(best)) best = i;
     if (guess(i) === 0) break;
     const x = i % WIDE, y = Math.floor(i / WIDE);
@@ -137,8 +146,7 @@ export function findPath(m: GameMap, from: Point, to: Point): Point[] {
       if ((!a && !b) || !canStep(m, x, y, x + a, y + b)) continue;
       const j = index(x + a, y + b), c = cost.get(i)! + (a && b ? Math.SQRT2 : 1);
       if (done.has(j) || c >= (cost.get(j) ?? Infinity)) continue;
-      if (!cost.has(j)) open.push(j);
-      cost.set(j, c); came.set(j, i);
+      cost.set(j, c); came.set(j, i); push(j, c + guess(j));
     }
   }
   const points: Point[] = [];

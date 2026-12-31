@@ -1,12 +1,13 @@
-import { ARROW_SPEED, FIGHT, HERO, MONSTERS, MONSTER_AI, PACKS, type MonsterKind, type Pack, type Stat } from './data';
+import { ARROW_SPEED, FIGHT, HERO, LOWLAND_XP, MONSTERS, MONSTER_AI, PACKS, type MonsterKind, type Pack, type Stat } from './data';
 import { CLASSES, CLASS_IDS, type ClassId } from './classes';
-import { CAMP, COUNTER, START, buildMap, canStep, findPath, lineClear, type GameMap, type Point } from './map';
+import { CAMP, COUNTER, SOUTH, START, buildMap, canStep, findPath, lineClear, type GameMap, type Point } from './map';
 import { GEM_RULES, addGems, countGems, gemGrade, gemKind, nextGem, rollGem, type GemId, type GemKind, type Pouch } from './gems';
 import { BASES, LOOT, QUALITY, baseOf, fits, plusOf, rollItem, type Gear, type Item, type Slot } from './items';
 import { gainXp, heroTotals, monsterStats, rollDamage, xpFor, type Rng, type Stats } from './rules';
+import { cleanName } from './names';
 import { heroIn, type HeroSave, type Save } from './save';
 import { TOOLS, TOOL_RULES, addTools, chiselFor, countTools, nextClass, nextLevel, nextPlus, rollTool, type ToolBox, type ToolId } from './tools';
-import { BASH, DASH, GUARD, POWER, RAIN, ROLL, SKILLS, SPIN, TRIPLE, type SkillId } from './skills';
+import { BASH, DASH, GUARD, HOP, POWER, RAIN, ROLL, SKILLS, SPIN, TRIPLE, type SkillId } from './skills';
 import { SHOP, buyPrice, sellPrice, stock } from './shop';
 
 /**
@@ -14,6 +15,8 @@ import { SHOP, buyPrice, sellPrice, stock } from './shop';
  * The client sends it commands and draws what it says. Later a server can run this same file.
  */
 export interface Hero extends Point {
+  /** Missing until the player chooses one. */
+  name?: string;
   /** Which character this is. Gold, pouch, tools and tonics are shared with the player's other ones. */
   kind: ClassId;
   level: number; xp: number; points: number; stats: Stats; hp: number;
@@ -25,6 +28,8 @@ export interface Hero extends Point {
   roll: { ux: number; uy: number; left: number } | null;
   /** The Shield Rush he is in: at whom, how many tiles he may still run, and whom he already hit. */
   dash: { target: number; left: number; hit: number[] } | null;
+  /** The quick dash everyone has: which way, how many tiles are left, and seconds until the next one. */
+  hop: { ux: number; uy: number; left: number } | null; hopIn: number;
   /** Seconds left of Iron Guard. */
   guard: number;
 }
@@ -56,7 +61,7 @@ export type GameEvent =
   | { type: 'hit'; id: number; amount: number; crit: boolean } | { type: 'kill'; id: number; xp: number }
   | { type: 'hurt'; amount: number; id: number } | { type: 'level'; level: number } | { type: 'death' } | { type: 'respawn' }
   | { type: 'took'; item: Item | null; gem: GemId | null; tool: ToolId | null; count: number; gold: number } | { type: 'full' }
-  | { type: 'wake'; id: number } | { type: 'slip'; id: number } | { type: 'aim'; id: number } | { type: 'throw'; id: number } | { type: 'hurry'; id: number } | { type: 'stun'; id: number } | { type: 'land'; at: Point; radius: number } | { type: 'drink' };
+  | { type: 'wake'; id: number } | { type: 'slip'; id: number } | { type: 'aim'; id: number } | { type: 'throw'; id: number } | { type: 'hurry'; id: number } | { type: 'stun'; id: number } | { type: 'hop' } | { type: 'land'; at: Point; radius: number } | { type: 'drink' };
 
 const gap = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 /** Can it be seen and hit right now? */
@@ -87,7 +92,7 @@ export class World {
   constructor(private rng: Rng = Math.random, save: Save | null = null) {
     const kind = save?.playing ?? 'knight', mine = structuredClone(save ? heroIn(save) : newHero()); this.resting = structuredClone(save?.heroes ?? {}); delete this.resting[kind];
     this.made = save?.made ?? 0; this.dry = save?.dry ?? 0; this.gemDry = save?.gemDry ?? 0;
-    this.hero = { ...START, kind, ...mine, hp: 1, gold: save?.gold ?? 0, pouch: { ...save?.pouch }, tools: { ...save?.tools }, pick: null, tonics: save?.tonics ?? HERO.tonic.start, tonicIn: 0, path: [], target: null, attackIn: 0, aim: 0, cool: {}, roll: null, dash: null, guard: 0, sinceHurt: 99, deadFor: 0 };
+    this.hero = { ...START, kind, ...mine, hp: 1, gold: save?.gold ?? 0, pouch: { ...save?.pouch }, tools: { ...save?.tools }, pick: null, tonics: save?.tonics ?? HERO.tonic.start, tonicIn: 0, path: [], target: null, attackIn: 0, aim: 0, cool: {}, roll: null, dash: null, hop: null, hopIn: 0, guard: 0, sinceHurt: 99, deadFor: 0 };
     this.hero.hp = this.maxHp;
     for (const pack of PACKS) for (let i = 0; i < pack.count; i++) {
       const s = monsterStats(pack.kind, pack.level), at = this.spot(pack);
@@ -99,15 +104,17 @@ export class World {
   get alive() { return this.hero.hp > 0; }
 
   /* ---- Characters ---- */
-  private pack(): HeroSave { const h = this.hero; return structuredClone({ level: h.level, xp: h.xp, points: h.points, stats: h.stats, bag: h.bag, gear: h.gear }); }
+  private pack(): HeroSave { const h = this.hero; return structuredClone({ ...(h.name ? { name: h.name } : {}), level: h.level, xp: h.xp, points: h.points, stats: h.stats, bag: h.bag, gear: h.gear }); }
   /** One of the player's characters, or null if it was never played. */
   character(kind: ClassId): HeroSave | null { return kind === this.hero.kind ? this.hero : this.resting[kind] ?? null; }
+  /** Name the character being played. Returns false if the name cannot be used. */
+  rename(text: string): boolean { const name = cleanName(text); if (!name) return false; this.hero.name = name; return true; }
   get inTown() { return this.alive && inCamp(this.hero); }
   /** Play as another character. Only in town, where nothing can attack. */
   switchTo(kind: ClassId): boolean {
     const h = this.hero; if (kind === h.kind || !CLASSES[kind].ready || !this.inTown) return false;
     this.resting[h.kind] = this.pack(); const next = this.resting[kind] ?? newHero(); delete this.resting[kind];
-    Object.assign(h, { kind, ...next, path: [], target: null, pick: null, attackIn: 0, aim: 0, cool: {}, roll: null, dash: null, guard: 0, sinceHurt: 99, deadFor: 0 }); h.hp = this.maxHp; this.arrows = []; this.bolts = []; this.rains = [];
+    Object.assign(h, { kind, name: undefined, ...next, path: [], target: null, pick: null, attackIn: 0, aim: 0, cool: {}, roll: null, dash: null, hop: null, hopIn: 0, guard: 0, sinceHurt: 99, deadFor: 0 }); h.hp = this.maxHp; this.arrows = []; this.bolts = []; this.rains = [];
     return true;
   }
 
@@ -219,7 +226,7 @@ export class World {
 
   /* ---- Skills ---- */
   /** Has this hero learned the skill, and is it ready again? */
-  ready(id: SkillId) { const h = this.hero, s = SKILLS[id]; return this.alive && !h.roll && !h.dash && s.for === h.kind && h.level >= s.level && !h.cool[id]; }
+  ready(id: SkillId) { const h = this.hero, s = SKILLS[id]; return this.alive && !h.roll && !h.dash && !h.hop && s.for === h.kind && h.level >= s.level && !h.cool[id]; }
   /** The monster a skill goes for: the one being fought, or else the nearest, attackers first. */
   private aimFor(reach: number, body = 0): Monster | null {
     const h = this.hero, can = (m: Monster) => present(m) && gap(m, h) < reach + MONSTERS[m.kind].radius * body && lineClear(this.map, h, m, 0), t = h.target === null ? null : this.monsters[h.target]; if (t && can(t)) return t;
@@ -254,9 +261,21 @@ export class World {
   private start(id: SkillId, at: Point) { this.hero.cool[id] = SKILLS[id].cooldown; this.events.push({ type: 'skill', id, at }); }
   /** Away from the nearest attacker, or backward if there is none. Turns aside if something is in the way. */
   private startRoll() {
-    const h = this.hero, foe = this.monsters.filter(m => present(m) && (m.mode === 'chase' || m.id === h.target) && gap(m, h) < 9).sort((a, b) => gap(a, h) - gap(b, h))[0], a = foe ? Math.atan2(h.y - foe.y, h.x - foe.x) : Math.atan2(-this.ahead.y, -this.ahead.x); let best = { free: -1, turn: 0 };
-    for (const turn of [0, 0.5, -0.5, 1, -1, 1.5, -1.5]) { let free = 0; while (free < ROLL.reach && lineClear(this.map, h, { x: h.x + Math.cos(a + turn) * (free + 0.2), y: h.y + Math.sin(a + turn) * (free + 0.2) }, 0.1)) free += 0.2; if (free > best.free + 0.4) best = { free, turn }; }
+    const h = this.hero, foe = this.monsters.filter(m => present(m) && (m.mode === 'chase' || m.id === h.target) && gap(m, h) < 9).sort((a, b) => gap(a, h) - gap(b, h))[0], a = foe ? Math.atan2(h.y - foe.y, h.x - foe.x) : Math.atan2(-this.ahead.y, -this.ahead.x); const best = this.wayOut(a, ROLL.reach, [0, 0.5, -0.5, 1, -1, 1.5, -1.5]);
     h.path = []; h.pick = null; h.roll = { ux: Math.cos(a + best.turn), uy: Math.sin(a + best.turn), left: Math.min(ROLL.reach, best.free) };
+  }
+  /** How far the hero could go in a direction, or in the first of these turns from it that is clearly better. */
+  private wayOut(a: number, reach: number, turns: number[]) {
+    const h = this.hero; let best = { free: -1, turn: 0 };
+    for (const turn of turns) { let free = 0; while (free < reach && lineClear(this.map, h, { x: h.x + Math.cos(a + turn) * (free + 0.2), y: h.y + Math.sin(a + turn) * (free + 0.2) }, 0.1)) free += 0.2; if (free > best.free + 0.4) best = { free, turn }; }
+    return best;
+  }
+  /** The quick dash: toward a place, or else the way the hero is walking or facing. Costs nothing if something is in the way. A fight or a walk goes on afterwards. */
+  hop(to?: Point | null): boolean {
+    const h = this.hero; if (!this.alive || h.hopIn > 0 || h.hop || h.roll || h.dash) return false;
+    const goal = to && gap(to, h) > 0.2 ? to : h.path[0] && gap(h.path[0], h) > 0.05 ? h.path[0] : { x: h.x + this.ahead.x, y: h.y + this.ahead.y }, a = Math.atan2(goal.y - h.y, goal.x - h.x), reach = to && goal === to ? Math.max(1, Math.min(HOP.reach, gap(to, h))) : HOP.reach, best = this.wayOut(a, reach, [0, 0.4, -0.4, 0.8, -0.8]);
+    if (best.free < 0.5) return false;
+    h.hop = { ux: Math.cos(a + best.turn), uy: Math.sin(a + best.turn), left: Math.min(reach, best.free) }; h.hopIn = HOP.cooldown; this.events.push({ type: 'hop' }); return true;
   }
   private stepSkills(dt: number) {
     if (!this.alive) { this.bolts = []; this.rains = []; return; }
@@ -282,7 +301,7 @@ export class World {
 
   private spot(pack: Pack): Point {
     for (let i = 0; i < 40; i++) {
-      const a = this.rng() * Math.PI * 2, r = pack.count > 1 ? Math.sqrt(this.rng()) * 2.2 : 0, p = { x: pack.x + 0.5 + Math.cos(a) * r, y: pack.y + 0.5 + Math.sin(a) * r };
+      const a = this.rng() * Math.PI * 2, r = pack.count > 1 ? Math.sqrt(this.rng()) * (pack.y > SOUTH ? 3.4 : 2.2) : 0, p = { x: pack.x + 0.5 + Math.cos(a) * r, y: pack.y + 0.5 + Math.sin(a) * r };
       if (lineClear(this.map, { x: pack.x + 0.5, y: pack.y + 0.5 }, p)) return p;
     }
     return { x: pack.x + 0.5, y: pack.y + 0.5 };
@@ -368,7 +387,7 @@ export class World {
       return;
     }
     m.mode = 'dead'; m.time = 0; m.windup = m.cast = 0; m.charge = null; if (MONSTERS[m.kind].embers) this.embers = this.embers.filter(e => e.from !== m.id); if (h.target === m.id) h.target = null;
-    const plain = xpFor(m.kind, m.level, h.level);
+    const plain = Math.round(xpFor(m.kind, m.level, h.level) * (m.pack.y > SOUTH ? LOWLAND_XP : 1));
     const xp = me.xpBonus ? Math.floor(plain * (1 + me.xpBonus) + this.rng()) : plain;   // the leftover fraction becomes a chance of 1 more
     const g = gainXp(h.level, h.xp, xp), up = g.level > h.level;
     this.events.push({ type: 'kill', id: m.id, xp }); this.rollLoot(m);
@@ -381,7 +400,7 @@ export class World {
     const h = this.hero, amount = rollDamage(monsterStats(m.kind, m.level).damage * power * (1 - this.totals.blocked) * (h.guard > 0 ? GUARD.taken : 1), 0, this.rng).amount;
     h.hp = Math.max(0, h.hp - amount); h.sinceHurt = 0; this.events.push({ type: 'hurt', amount, id: m.id });
     const drain = MONSTERS[m.kind].drain; if (drain) m.hp = Math.min(m.maxHp, m.hp + amount * drain);
-    if (h.hp <= 0) { h.deadFor = 0; h.dash = null; h.guard = 0; h.path = []; h.target = h.pick = null; this.embers = []; this.events.push({ type: 'death' }); }
+    if (h.hp <= 0) { h.deadFor = 0; h.dash = null; h.hop = null; h.guard = 0; h.path = []; h.target = h.pick = null; this.embers = []; this.events.push({ type: 'death' }); }
   }
   private stepEmbers(dt: number) {
     for (const e of this.embers) {
@@ -435,6 +454,11 @@ export class World {
     // Out in the wild, health only comes back once nothing is hunting the hero
     if (h.sinceHurt > HERO.regenDelay && (inCamp(h) || !this.monsters.some(m => m.mode === 'chase'))) h.hp = Math.min(this.maxHp, h.hp + this.maxHp * (inCamp(h) ? HERO.regenCamp : HERO.regen) * dt);
     h.guard = Math.max(0, h.guard - dt);
+    h.hopIn = Math.max(0, h.hopIn - dt);
+    if (h.hop) {
+      const go = Math.min(h.hop.left, HOP.speed * dt); if (!this.shift(h, h.hop.ux * go, h.hop.uy * go) || (h.hop.left -= go) <= 0.001) { h.hop = null; const end = h.path[h.path.length - 1]; if (end) h.path = findPath(this.map, h, end); }
+      return;
+    }
     if (h.dash) { this.stepDash(dt); return; }
     if (h.roll) { const go = Math.min(h.roll.left, ROLL.reach / ROLL.time * dt); if (!this.shift(h, h.roll.ux * go, h.roll.uy * go) || (h.roll.left -= go) <= 0.001) h.roll = null; return; }
     const t = h.target === null ? null : this.monsters[h.target];

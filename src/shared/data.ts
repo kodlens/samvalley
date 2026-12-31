@@ -118,6 +118,8 @@ export const MONSTERS: Record<MonsterKind, MonsterInfo> = {
     prize: { items: [3, 3, 3], epic: 0.4, gems: [1, 1, 1], pure: 0.25, stones: 3, tool: 'goldChisel', rise: 1, gold: 500, respawn: 120 },
   },
 };
+/** Monsters of the southern lowlands come in bigger groups, and give this many times the XP. */
+export const LOWLAND_XP = 1.3;
 export const MONSTER_AI = { sight: 4.5, leash: 11, callRadius: 3, respawn: 14 };
 
 export interface Pack { x: number; y: number; level: number; count: number; kind: MonsterKind }
@@ -138,4 +140,12 @@ export const PACKS: Pack[] = [
   { x: 78, y: 5, level: 11, count: 3, kind: 'tikbalang' }, { x: 78, y: 35, level: 11, count: 4, kind: 'tiyanak' },
   { x: 84, y: 6, level: 12, count: 2, kind: 'tikbalang' }, { x: 84, y: 28, level: 12, count: 3, kind: 'tikbalang' },
   { x: 79, y: 19, level: 13, count: 1, kind: 'kapre' },
+  // The lowlands in the south: the same creatures in bigger groups
+  { x: 34, y: 45, level: 1, count: 6, kind: 'boar' }, { x: 23, y: 44, level: 1, count: 6, kind: 'boar' }, { x: 13, y: 44, level: 2, count: 7, kind: 'boar' }, { x: 24, y: 53, level: 2, count: 7, kind: 'boar' },
+  { x: 35, y: 54, level: 3, count: 7, kind: 'boar' }, { x: 14, y: 54, level: 3, count: 7, kind: 'boar' }, { x: 5, y: 50, level: 4, count: 7, kind: 'boar' }, { x: 24, y: 60, level: 4, count: 7, kind: 'boar' },
+  { x: 6, y: 60, level: 5, count: 1, kind: 'alpha' },
+  { x: 45, y: 43, level: 5, count: 4, kind: 'sigbin' }, { x: 57, y: 43, level: 6, count: 4, kind: 'sigbin' }, { x: 45, y: 53, level: 6, count: 4, kind: 'sigbin' }, { x: 57, y: 53, level: 7, count: 5, kind: 'sigbin' },
+  { x: 45, y: 60, level: 7, count: 5, kind: 'sigbin' }, { x: 57, y: 60, level: 8, count: 5, kind: 'sigbin' },
+  { x: 68, y: 43, level: 9, count: 4, kind: 'tiyanak' }, { x: 79, y: 43, level: 10, count: 4, kind: 'tiyanak' }, { x: 68, y: 54, level: 9, count: 4, kind: 'tiyanak' }, { x: 80, y: 53, level: 10, count: 3, kind: 'tikbalang' },
+  { x: 68, y: 60, level: 11, count: 4, kind: 'tiyanak' }, { x: 80, y: 60, level: 11, count: 3, kind: 'tikbalang' }, { x: 84, y: 48, level: 12, count: 3, kind: 'tikbalang' },
 ];

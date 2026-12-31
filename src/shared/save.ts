@@ -3,10 +3,11 @@ import { CLASS_IDS, isClassId, type ClassId } from './classes';
 import { isGemId, type Pouch } from './gems';
 import { BASES, LOOT, PLUS, QUALITY, SLOTS, baseOf, fits, type Gear, type Item } from './items';
 import { isToolId, type ToolBox } from './tools';
+import { cleanName } from './names';
 import type { Stats } from './rules';
 
 /** What belongs to one character alone. */
-export interface HeroSave { level: number; xp: number; points: number; stats: Stats; bag: Item[]; gear: Gear }
+export interface HeroSave { /** Missing until the player chooses one. */ name?: string; level: number; xp: number; points: number; stats: Stats; bag: Item[]; gear: Gear }
 /**
  * Everything worth keeping about a player. Gold, gems, tools and tonics are shared by their characters.
  * Version 2 added the Unique class, 3 added + to gear, and 4 made room for more than one character.
@@ -34,7 +35,8 @@ function readHero(s: HeroSave, old: boolean, kind: ClassId): HeroSave | null {
   if (!Array.isArray(s.bag) || s.bag.length > LOOT.bagSize) return null;
   const bag = s.bag.map(i => readItem(i, old)), gear: Gear = {}; if (bag.includes(null)) return null;
   for (const slot of SLOTS) { if (!s.gear[slot]) continue; const i = readItem(s.gear[slot], old); if (!i || baseOf(i).slot !== slot || !fits(i, kind)) return null; gear[slot] = i; }
-  return { level: s.level, xp: s.xp, points: s.points, stats: { strength: st.strength, agility: st.agility, vitality: st.vitality }, bag: bag as Item[], gear };
+  const name = cleanName(s.name);                         // a bad name is only left out, never a reason to lose the hero
+  return { ...(name ? { name } : {}), level: s.level, xp: s.xp, points: s.points, stats: { strength: st.strength, agility: st.agility, vitality: st.vitality }, bag: bag as Item[], gear };
 }
 
 /** Reads a stored save. Anything broken or impossible gives null instead of a damaged hero. */

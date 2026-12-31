@@ -23,6 +23,8 @@ export const BASH = { damage: 1.1, reach: 1.7, stun: 1.6, boss: 0.7 };
 export const DASH = { damage: 1, reach: 6, speed: 15, wide: 0.45 };
 /** The share of damage that still gets through, and how much harder the knight hits. */
 export const GUARD = { time: 5, taken: 0.5, attack: 1.15 };
+/** The quick dash everyone has, on Space. Unlike Roll Back, it does not protect from hits. */
+export const HOP = { reach: 2.6, speed: 17, cooldown: 3 };
 export const POWER = { damage: 2.2, speed: 19, reach: 8, wide: 0.4 };
 export const ROLL = { reach: 3.2, time: 0.3 };
 export const TRIPLE = { damage: 0.9, speed: 16, reach: 6.5, wide: 0.2, spread: 0.28 };

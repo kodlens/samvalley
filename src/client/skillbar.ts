@@ -1,6 +1,7 @@
 import type { World } from '../shared/world';
-import { SKILLS, skillsOf, type SkillId } from '../shared/skills';
+import { HOP, SKILLS, skillsOf, type SkillId } from '../shared/skills';
 import type { ClassId } from '../shared/classes';
+import type { Point } from '../shared/map';
 import { INK, line, oval, poly, type Ctx } from './paint';
 import { log } from './ui';
 
@@ -24,6 +25,16 @@ const ICON: Record<SkillId, (c: Ctx) => void> = {
   triple: c => { arrow(c, 25, 11, 20, -0.42, 0.9); arrow(c, 27, 24, 20, 0, 0.9); arrow(c, 25, 37, 20, 0.42, 0.9); },
   rain: c => { oval(c, INK, 24, 40, 20, 6.4); oval(c, '#2f8f8a', 24, 40, 17.4, 4.4); arrow(c, 11, 17, 15, 1.57, 0.8); arrow(c, 25, 24, 15, 1.57, 0.8); arrow(c, 38, 14, 15, 1.57, 0.8); },
 };
+/** A boot with a wing, flying forward. */
+const boot = (c: Ctx) => {
+  for (const [y, l] of [[15, 9], [25, 12], [35, 9]]) line(c, '#2f8f8a', 3, [3, y, 3 + l, y]);
+  const p = [20, 7, 33, 7, 33, 24, 44, 30, 45, 38, 19, 38]; line(c, INK, 5, [...p, 20, 7]); poly(c, '#a8663a', p); poly(c, '#c98a55', [20, 7, 26, 7, 26, 38, 19, 38]); poly(c, '#5b3320', [19, 35, 45, 35, 45, 40, 19, 40]); line(c, '#f0b93a', 3, [20, 13, 33, 13]);
+  const w = [31, 26, 13, 13, 17, 20, 11, 21, 18, 26, 14, 29, 24, 31]; line(c, INK, 3.5, [...w, 31, 26]); poly(c, '#ffffff', w);
+};
+/** Where the mouse points on the ground, or null on a touch screen. The game fills this in. */
+export const pointer: { at: () => Point | null } = { at: () => null };
+/** Dash toward the mouse. From the button, dash the way the hero walks or faces. */
+export const useHop = (aimed: boolean) => { world.hop(aimed ? pointer.at() : null); };
 let world: World, open: () => unknown, shown: ClassId | null = null;
 
 /** Use the skill on button `n`, counting from 0. */
@@ -39,10 +50,13 @@ export function updateSkills() {
   if (shown !== h.kind) {
     shown = h.kind; $('skills').replaceChildren(...skillsOf(h.kind).map((id, n) => {
       const b = document.createElement('button'), s = SKILLS[id], art = document.createElement('canvas'), c = art.getContext('2d'), name = document.createElement('b'), key = document.createElement('kbd'), cover = document.createElement('i'), left = document.createElement('span');
-      art.width = art.height = 96; if (c) { c.scale(2, 2); ICON[id](c); } name.textContent = s.name; key.textContent = `${n + 1}`; b.id = `skill-${id}`; b.title = `${s.blurb} (${n ? '' : 'Space or '}${n + 1})`; left.className = 'left';
+      art.width = art.height = 96; if (c) { c.scale(2, 2); ICON[id](c); } name.textContent = s.name; key.textContent = `${n + 1}`; b.id = `skill-${id}`; b.title = `${s.blurb} (${n + 1})`; left.className = 'left';
       b.append(art, name, key, cover, left); b.addEventListener('click', () => { b.blur(); if (open()) useSkill(n); }); return b;
     }));
+    const b = document.createElement('button'), art = document.createElement('canvas'), c = art.getContext('2d'), name = document.createElement('b'), key = document.createElement('kbd'), left = document.createElement('span'); art.width = art.height = 96; if (c) { c.scale(2, 2); boot(c); }
+    name.textContent = 'Dash'; key.textContent = 'Space'; b.id = 'dash'; b.title = 'Dash a short way, toward the mouse (Space)'; left.className = 'left'; b.append(art, name, key, document.createElement('i'), left); b.addEventListener('click', () => { b.blur(); if (open()) useHop(false); }); $('skills').append(b);
   }
+  const d = $('dash'), wait = h.hopIn > 0 ? `${Math.ceil(h.hopIn)}` : ''; d.querySelector('i')!.style.transform = `scaleY(${h.hopIn / HOP.cooldown})`; if (d.querySelector('.left')!.textContent !== wait) d.querySelector('.left')!.textContent = wait;
   for (const id of skillsOf(h.kind)) {
     const b = $(`skill-${id}`), s = SKILLS[id], cool = h.cool[id] ?? 0, locked = h.level < s.level, t = locked ? `Level ${s.level}` : cool > 0 ? `${Math.ceil(cool)}` : '';
     b.classList.toggle('locked', locked); b.querySelector('i')!.style.transform = `scaleY(${locked ? 1 : cool / s.cooldown})`; const left = b.querySelector('.left')!; if (left.textContent !== t) left.textContent = t;

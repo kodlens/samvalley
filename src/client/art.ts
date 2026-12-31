@@ -11,7 +11,8 @@ export const TW = 64, TH = 32, RISE = 28;
 export const iso = (x: number, y: number, z = 0) => ({ x: (x - y) * TW / 2, y: (x + y) * TH / 2 - z * RISE });
 /* ---------- Land ---------- */
 /** The land is painted in side-by-side pieces, because phones limit how large one picture can be. */
-export const LAND = { scale: 1.5, x: -DEEP * TW / 2 - 8, y: -3 * RISE - 8, w: (WIDE + DEEP) * TW / 2 + 16, h: (WIDE + DEEP) * TH / 2 + 3 * RISE + 80, pieces: 4 };
+/** Phones show the land smaller, so it can be painted with fewer dots to save memory. */
+export const LAND = { scale: window.matchMedia('(pointer: coarse)').matches ? 1 : 1.5, x: -DEEP * TW / 2 - 8, y: -3 * RISE - 8, w: (WIDE + DEEP) * TW / 2 + 16, h: (WIDE + DEEP) * TH / 2 + 3 * RISE + 80, pieces: 4 };
 export const PIECE = LAND.w / LAND.pieces;
 function paintLand(s: Phaser.Scene, m: GameMap, piece: number) {
   const left = LAND.x + piece * PIECE, t = s.textures.createCanvas(`land${piece}`, (PIECE + 2) * LAND.scale, LAND.h * LAND.scale)!, c = t.getContext();   // 2 wider, so no seam shows

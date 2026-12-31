@@ -2,11 +2,12 @@ import * as Phaser from 'phaser';
 import { FIGHT, HERO, MONSTERS } from '../shared/data';
 import { GEMS, GEM_IDS, gemKind, gemName } from '../shared/gems';
 import { QUALITY, SLOTS, TIERS, baseOf, itemName } from '../shared/items';
-import { DEEP, WIDE, COUNTER, ELDER, groundZ, index, zoneOf, type Point, type Zone } from '../shared/map';
+import { DEEP, SOUTH, WIDE, COUNTER, ELDER, groundZ, index, zoneOf, type Point, type Zone } from '../shared/map';
 import { World, inCamp, present, type Monster } from '../shared/world';
 import { SwordFx } from './effects';
 import { GUARD, RAIN, ROLL, SKILLS, skillsOf } from '../shared/skills';
 import type { SkillId } from '../shared/skills';
+import { pointer } from './skillbar';
 import { drawOf } from './archer';
 import { HERO_BOX, STILL, gripOf, heroKey } from './hero';
 import { lookOf } from './look';
@@ -18,7 +19,7 @@ import { play, setMood, type SoundName } from './sound';
 import { openHero } from './account';
 import { loadEffects, saveNow } from './store';
 import { openShop } from './shop';
-import { advice, banner, keep, log, playing, setupUi, updateUi, zone } from './ui';
+import { advice, banner, keep, log, playing, setupUi, updateUi, lowlands, zone } from './ui';
 
 interface Actor { sprite: Phaser.GameObjects.Image; shadow: Phaser.GameObjects.Image; x: number; y: number; flip: boolean; back: boolean; stride: number; flash: number; moving: number; eyes?: Phaser.GameObjects.Image }
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -45,7 +46,7 @@ class Valley extends Phaser.Scene {
       const b = PROP[p.kind], at = iso(p.x + 0.5, p.y + 0.5, this.world.map.height[index(p.x, p.y)]);
       const i = this.add.image(at.x, at.y, p.kind).setOrigin(0.5, b.foot / b.h).setScale(0.5).setDepth(p.x + p.y + 1);
       if (p.kind === 'stall') { this.stall = at; this.sign(at.x, at.y - 166, 'Shop'); } if (p.kind === 'elder') this.elder = at;
-      if (p.kind === 'fire') this.fires.push(i);
+      if (p.kind === 'fire') this.fires.push(i); this.scenery.push(i);
       if (b.h > 120 && p.kind !== 'hut' && p.kind !== 'stall') this.trees.push({ i, tall: b.foot, wide: b.w / 2 });
     }
     this.focus = this.add.image(0, 0, 'ring').setTint(0xff6a4d).setDepth(-5); this.mark = this.add.image(0, 0, 'ring').setDepth(-5).setAlpha(0);
@@ -56,10 +57,11 @@ class Valley extends Phaser.Scene {
     this.world.monsters.forEach((m, k) => { if (m.kind === 'sigbin') this.foes[k].eyes = this.add.image(0, 0, `${m.kind}-eyes`).setOrigin(0.5, FOE[m.kind].foot / FOE[m.kind].h).setScale(0.5 * FOE[m.kind].big).setVisible(false); });
     this.floor = this.add.graphics().setDepth(-4.5);
     this.bars = this.add.graphics().setDepth(900);
-    for (let k = 0; k < 36; k++) { const i = this.add.image(LAND.x + Math.random() * LAND.w, Math.random() * LAND.h, 'mist').setScale(1.2 + Math.random() * 1.6).setAlpha(0.16 + Math.random() * 0.16).setDepth(950); this.mists.push({ i, v: 5 + Math.random() * 9 }); }
+    for (let k = 0; k < 52; k++) { const i = this.add.image(LAND.x + Math.random() * LAND.w, Math.random() * LAND.h, 'mist').setScale(1.2 + Math.random() * 1.6).setAlpha(0.16 + Math.random() * 0.16).setDepth(950); this.mists.push({ i, v: 5 + Math.random() * 9 }); }
     this.scale.on('resize', () => this.fit()); this.fit();
     const p = iso(this.world.hero.x, this.world.hero.y); this.cameras.main.centerOn(p.x, p.y);
     this.input.on('pointerdown', (q: Phaser.Input.Pointer) => this.click(q, true));
+    pointer.at = () => { const q = this.input.activePointer; if (q.wasTouch || (!q.x && !q.y)) return null; const v = this.cameras.main.getWorldPoint(q.x, q.y); return this.ground(v.x, v.y); };
     setupUi(this.world, !!this.saved, this.fx);
     window.addEventListener('pagehide', () => { keep(this.world); saveNow(); }); document.addEventListener('visibilitychange', () => { if (document.hidden) { keep(this.world); saveNow(); } });
   }
@@ -126,9 +128,10 @@ class Valley extends Phaser.Scene {
     for (const e of this.world.events) {
       if (e.type === 'swing') { this.swing = 0.26; this.face(e.at); play(h.kind === 'archer' ? 'bow' : 'swing'); }
       if (e.type === 'skill' && e.id !== 'spin') this.show(e.id, e.at);
+      if (e.type === 'hop') { play('hop'); this.dust(); }
       if (e.type === 'patter') this.hear('patter', e.at);
       if (e.type === 'stun') { const m = this.world.monsters[e.id], s = this.screen(m); this.float(s.x, s.y - FOE[m.kind].top - 8, 'Stunned', '#ffe08a', 17); }
-      if (e.type === 'dodge') { const s = this.screen(h); this.float(s.x, s.y - 90, 'Dodged', '#a5e89a', 17); }
+      if (e.type === 'dodge') { const s = this.screen(h); this.float(s.x, s.y - 108, 'Dodged', '#a5e89a', 17); }
       if (e.type === 'skill' && e.id === 'spin') { this.whirl = 0.36; play('spin'); const s = this.screen(h); for (const k of [0, 1]) { const r = this.add.image(s.x, s.y - 18, 'ring').setScale(0.4).setTint(k ? 0xe8a92f : 0xffffff).setDepth(h.x + h.y); this.tweens.add({ targets: r, scale: 1.5 + k * 0.3, alpha: 0, duration: 340 + k * 90, onComplete: () => r.destroy() }); } }
       if (e.type === 'hit') { const m = this.world.monsters[e.id], s = this.screen(m); this.foes[e.id].flash = 0.1; this.fx.hit(lookOf(h.gear, h.kind), s.x, s.y - 22); play(e.crit ? 'crit' : 'hit'); this.float(s.x, s.y - 48, `${e.amount}`, e.crit ? '#ffd35e' : '#ffffff', e.crit ? 26 : 18); this.sparks(s.x, s.y - 24, e.crit ? 8 : 4, 0xffe9b0); if (e.crit && !calm) this.cameras.main.shake(70, 0.003); }
       if (e.type === 'kill') { const m = this.world.monsters[e.id], s = this.screen(m); play('kill'); this.sparks(s.x, s.y - 20, MONSTERS[m.kind].prize ? 40 : 12, MONSTERS[m.kind].prize ? 0xc58bf0 : 0x8fe3d2); this.float(s.x, s.y - 70, `+${e.xp} XP`, '#f3c04b', 15); if (m.kind === 'alpha') banner('Alpha defeated!'); if (m.kind === 'kapre') { banner('The Kapre is defeated!', 4000); play('level'); this.sparks(s.x, s.y - 110, 60, 0xffb03a); } }
@@ -152,6 +155,7 @@ class Valley extends Phaser.Scene {
     this.world.events = [];
     const camp = inCamp(h); if (camp !== this.wasInCamp && this.world.alive) { if (camp) banner('Lantern Town', 1600); this.wasInCamp = camp; }
     const z = zoneOf(h); if (z !== this.was) { this.was = z; zone(z, h.level); }
+    if (h.y > SOUTH + 2 && !this.low) { this.low = true; lowlands(); } else if (h.y < SOUTH - 1) this.low = false;
     setMood(this.world.monsters.some(m => m.kind === 'kapre' && m.mode === 'chase') ? 'boss' : camp ? 'town' : z);
   }
   /** Play a sound from a place in the world: quieter far away, and to the left or right of the hero. */
@@ -183,25 +187,39 @@ class Valley extends Phaser.Scene {
     this.face(m);
     return left > 0.18 ? 6 : 7;
   }
+  private dust() {
+    const h = this.world.hero, s = this.screen(h);
+    for (let k = 0; k < 5; k++) { const i = this.add.image(s.x + (Math.random() - 0.5) * 20, s.y - 3, 'mist').setScale(0.08).setTint(0xd9c49a).setAlpha(0.8).setDepth(h.x + h.y - 0.1); this.tweens.add({ targets: i, x: i.x + (Math.random() - 0.5) * 30, y: i.y - 8, scale: 0.2, alpha: 0, duration: 420, onComplete: () => i.destroy() }); }
+  }
   /** The start of a skill. Spin has its own. */
   private show(id: Exclude<SkillId, 'spin'>, at: Point) {
     const h = this.world.hero, s = this.screen(h); play(id);
     const burst = (x: number, y: number, tint: number, to: number, wait = 0) => { const r = this.add.image(x, y, 'ring').setScale(0.15).setTint(tint).setDepth(881); this.tweens.add({ targets: r, scale: to, alpha: 0, delay: wait, duration: 300, onComplete: () => r.destroy() }); };
     if (id === 'guard') { for (const k of [0, 1]) burst(s.x, s.y - 8, k ? 0xffffff : 0xffd35e, 1.3, k * 110); this.sparks(s.x, s.y - 40, 22, 0xffd35e); return; }
     if (id === 'bash') { this.swing = 0.26; this.face(at); const q = this.screen(at), x = (s.x + q.x) / 2, y = (s.y + q.y) / 2 - 26; burst(x, y, 0xffe08a, 0.75); this.sparks(x, y, 14, 0xfff0b0); if (!calm) this.cameras.main.shake(110, 0.004); return; }
-    if (id === 'roll' || id === 'dash') { if (id === 'dash') this.face(at); for (let k = 0; k < 5; k++) { const i = this.add.image(s.x + (Math.random() - 0.5) * 20, s.y - 3, 'mist').setScale(0.08).setTint(0xd9c49a).setAlpha(0.8).setDepth(h.x + h.y - 0.1); this.tweens.add({ targets: i, x: i.x + (Math.random() - 0.5) * 30, y: i.y - 8, scale: 0.2, alpha: 0, duration: 420, onComplete: () => i.destroy() }); } return; }
+    if (id === 'roll' || id === 'dash') { if (id === 'dash') this.face(at); this.dust(); return; }
     this.swing = 0.26; this.face(at); const side = this.me.flip ? -18 : 18;
     if (id === 'power') { const r = this.add.image(s.x + side, s.y - 28, 'ring').setScale(0.15).setTint(0x8fe3d2).setDepth(881); this.tweens.add({ targets: r, scale: 0.7, alpha: 0, duration: 260, onComplete: () => r.destroy() }); if (!calm) this.cameras.main.shake(80, 0.002); }
     if (id === 'rain') for (let k = 0; k < 4; k++) { const i = this.add.image(s.x + side * 0.6, s.y - 40, 'arrow').setScale(0.5).setAngle(-90 + (k - 1.5) * 7).setDepth(881); this.tweens.add({ targets: i, x: i.x + (k - 1.5) * 34, y: i.y - 330, alpha: { from: 1, to: 0.2 }, delay: k * 35, duration: 300, onComplete: () => i.destroy() }); }
   }
   private shots = new Map<number, { i: Phaser.GameObjects.Image; past: Point[] }>(); private streaks: Phaser.GameObjects.Graphics | null = null; private rainOwed = 0;
+  private tag?: Phaser.GameObjects.Text;
+  /** The hero's name, above their head. */
+  private renderName() {
+    const h = this.world.hero, t = (this.tag ??= this.add.text(0, 0, '', { fontFamily: '"Alegreya Sans",sans-serif', fontStyle: '800', fontSize: '15px', color: '#fff4d6', stroke: '#2a1c17', strokeThickness: 4, resolution: 3 }).setOrigin(0.5, 1).setDepth(890)), name = h.name ?? '';
+    if (t.text !== name) t.setText(name); t.setVisible(!!name && this.world.alive).setPosition(this.me.x, this.me.y - 86);
+  }
   private rushed: (Point & { t: number })[] = [];
   private trail?: Phaser.GameObjects.Graphics;
-  /** The dust and red streak of Shield Rush, and the golden light of Iron Guard. */
+  private low = false; private scenery: Phaser.GameObjects.Image[] = [];
+  /** Is this place on screen, or close to it? Things far away are not drawn. */
+  private near(x: number, y: number) { const v = this.cameras.main.worldView; return !v.width || (x > v.x - 260 && x < v.right + 260 && y > v.y - 120 && y < v.bottom + 420); }
+  private quick = false;
+  /** The dust and streak of a dash, red for Shield Rush, and the golden light of Iron Guard. */
   private renderKnight() {
     const h = this.world.hero, x = this.me.x, y = this.me.y, t = this.time.now / 1000, f = this.floor;
-    const p = this.rushed, last = p[p.length - 1]; if (h.dash) { if (!last || last.x !== x || last.y !== y) p.push({ x, y, t }); if (Math.random() < 0.6) this.sparks(x, y - 4, 1, 0xd9c49a); } while (p.length && t - p[0].t > 0.28) p.shift();
-    const g = (this.trail ??= this.add.graphics()).clear().setDepth(h.x + h.y - 0.05); for (let k = 1; k < p.length; k++) for (const [up, wide, col] of [[24, 26, 0xb92f38], [30, 9, 0xffc27a]]) g.lineStyle(wide * k / p.length, col, 0.75 * k / p.length).lineBetween(p[k - 1].x, p[k - 1].y - up, p[k].x, p[k].y - up);
+    const p = this.rushed, last = p[p.length - 1]; if (h.dash || h.hop) { this.quick = !h.dash; if (!last || last.x !== x || last.y !== y) p.push({ x, y, t }); if (Math.random() < 0.6) this.sparks(x, y - 4, 1, 0xd9c49a); } while (p.length && t - p[0].t > 0.28) p.shift();
+    const g = (this.trail ??= this.add.graphics()).clear().setDepth(h.x + h.y - 0.05); for (let k = 1; k < p.length; k++) for (const [up, wide, col] of this.quick ? [[24, 20, 0xbfe9e2], [28, 6, 0xffffff]] : [[24, 26, 0xb92f38], [30, 9, 0xffc27a]]) g.lineStyle(wide * k / p.length, col, (this.quick ? 0.55 : 0.75) * k / p.length).lineBetween(p[k - 1].x, p[k - 1].y - up, p[k].x, p[k].y - up);
     if (h.guard > 0) {
       const al = Math.min(1, h.guard * 2, (GUARD.time - h.guard) * 6 + 0.2), beat = calm ? 1 : 1 + Math.sin(t * 5) * 0.04; f.fillStyle(0xffd35e, 0.28 * al).fillEllipse(x, y, 74 * beat, 37 * beat).lineStyle(3, 0xffe9a8, 0.95 * al).strokeEllipse(x, y, 74 * beat, 37 * beat);
       for (let k = 0; k < 3; k++) { const a = (calm ? 0 : t * 2.2) + k * Math.PI * 2 / 3, sx = x + Math.cos(a) * 31, sy = y - 26 + Math.sin(a) * 11; if (Math.sin(a) < -0.2) continue; const q = [-6, -8, 0, -10, 6, -8, 6, 2, 0, 10, -6, 2], pts = Array.from({ length: 6 }, (_, i) => ({ x: sx + q[i * 2], y: sy + q[i * 2 + 1] })) as Phaser.Math.Vector2[]; this.bars.fillStyle(0xf0b93a, 0.85 * al).fillPoints(pts, true).lineStyle(1.6, 0xfff4cf, al).strokePoints(pts, true, true); }
@@ -209,7 +227,7 @@ class Valley extends Phaser.Scene {
   }
   /** Arrows from skills, with a streak of light behind them, and the arrows of Arrow Rain. */
   private renderSkills(dt: number) {
-    this.renderKnight();
+    this.renderKnight(); this.renderName();
     const w = this.world, look = lookOf(w.hero.gear, w.hero.kind), g = (this.streaks ??= this.add.graphics().setDepth(878)).clear(), live = new Set<number>();
     for (const b of w.bolts) {
       live.add(b.id); const p = this.screen(b), y = p.y - 26, strong = b.skill === 'power'; let v = this.shots.get(b.id);
@@ -242,7 +260,7 @@ class Valley extends Phaser.Scene {
     const w = this.world, h = w.hero, t = this.time.now / 1000;
     this.swing = Math.max(0, this.swing - dt); this.whirl = Math.max(0, this.whirl - dt);
     const foot = Math.floor(this.me.stride / 3); this.place(this.me, h, dt); if (h.roll) { const q = iso(h.roll.ux, h.roll.uy); this.me.flip = q.x > 0; this.me.back = q.y > 6; } if (Math.floor(this.me.stride / 3) !== foot && w.alive && playing()) play('step');
-    const aim = this.aiming(), pose = aim || (this.swing > 0 ? h.kind === 'archer' ? this.swing > 0.12 ? 8 : 9 : 6 + Math.min(3, Math.floor((0.26 - this.swing) / 0.065)) : this.whirl > 0 || h.dash ? 8 : this.me.moving ? Math.floor(this.me.stride) % 6 : STILL), look = lookOf(h.gear, h.kind), breath = pose === STILL && !calm ? 1 + Math.sin(t * 3) * 0.01 : 1;
+    const aim = this.aiming(), pose = aim || (this.swing > 0 ? h.kind === 'archer' ? this.swing > 0.12 ? 8 : 9 : 6 + Math.min(3, Math.floor((0.26 - this.swing) / 0.065)) : this.whirl > 0 || h.dash ? 8 : h.hop ? 1 : this.me.moving ? Math.floor(this.me.stride) % 6 : STILL), look = lookOf(h.gear, h.kind), breath = pose === STILL && !calm ? 1 + Math.sin(t * 3) * 0.01 : 1;
     const turn = Math.floor(this.whirl / 0.06), flip = this.whirl > 0 ? turn % 2 === 1 : this.me.flip, back = this.whirl > 0 ? turn % 4 > 1 : this.me.back;
     this.me.sprite.setTexture(heroKey(this, h.kind, look.armor, back, pose)).setFlipX(flip).setScale(0.5, 0.5 * breath).setAngle(w.alive ? 0 : 82).setAlpha(w.alive ? 1 : 0.75); this.me.shadow.setScale(0.46);
     // A roll turns the whole hero around their middle, bow and all
@@ -251,6 +269,7 @@ class Valley extends Phaser.Scene {
     const g = gripOf(h.kind, pose, back); this.fx.update(dt, look, { x, y, grip: { ...g, y: g.y * breath }, flip, back, tilt, depth: h.x + h.y, swing: this.swing > 0 ? 1 - this.swing / 0.26 : 0, draw: h.kind === 'archer' ? drawOf(pose) : 0, alive: w.alive }); this.renderArrows(dt);
 
     this.renderLoot(t);
+    for (const i of this.scenery) i.setVisible(this.near(i.x, i.y));
     this.bars.clear(); this.danger(dt); this.renderSkills(dt);
     w.monsters.forEach((m, k) => this.renderFoe(m, this.foes[k], dt));
     const target = h.target === null ? null : w.monsters[h.target]; this.clearView(dt, target); this.focus.setVisible(!!target);
@@ -305,7 +324,7 @@ class Valley extends Phaser.Scene {
   }
   private renderFoe(m: Monster, a: Actor, dt: number) {
     const dead = m.mode === 'dead', gone = (dead && m.time > 0.7) || m.slip > 0; a.eyes?.setVisible(m.hidden && !dead); a.sprite.setVisible(!gone); a.shadow.setVisible(!gone); if (gone) return;
-    this.place(a, m, dt);
+    this.place(a, m, dt); if (!this.near(a.x, a.y)) { a.sprite.setVisible(false); a.shadow.setVisible(false); a.eyes?.setVisible(false); return; }
     const { big, top, ring } = FOE[m.kind]; if (m.windup > 0 || m.cast > 0 || (m.charge && m.charge.wait > 0)) a.flip = iso(this.world.hero.x, this.world.hero.y).x < a.x - 1 || (a.flip && iso(this.world.hero.x, this.world.hero.y).x < a.x + 1);
     const lure = m.kind === 'tiyanak' && m.hidden, pose = lure ? 'cry' : m.windup > 0 || m.cast > 0 || (m.charge && m.charge.wait > 0) ? 6 : m.charge ? 7 : m.cooldown > MONSTERS[m.kind].cooldown * 0.75 && m.mode === 'chase' ? 7 : a.moving ? Math.floor(a.stride) % 6 : 0;
     a.sprite.setTexture(`${m.kind}-${pose}`).setFlipX(a.flip).setScale(0.5 * big).setAngle(dead ? (a.flip ? -80 : 80) : 0).setAlpha(dead ? 1 - m.time / 0.7 : m.time < 0.5 && m.mode === 'idle' ? m.time * 2 : 1); a.shadow.setScale(0.7 * ring);

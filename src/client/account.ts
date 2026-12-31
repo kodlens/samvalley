@@ -32,7 +32,7 @@ function pick<T>(question: string, options: { label: string; value: T }[]): Prom
     show('choice', true); show('tips', false); show('play', false); show('account', false);
   });
 }
-const about = (s: Save) => `${CLASS_IDS.flatMap(k => s.heroes[k] ? [`level ${s.heroes[k].level} ${CLASSES[k].name}`] : []).join(' and ')}, ${s.gold} gold`;
+const about = (s: Save) => `${CLASS_IDS.flatMap(k => s.heroes[k] ? [`${s.heroes[k].name ? `${s.heroes[k].name}, ` : ''}level ${s.heroes[k].level} ${CLASSES[k].name}`] : []).join(' and ')}, ${s.gold} gold`;
 
 function setup() {
   const form = (on: boolean) => { show('login', on); show('tips', !on); show('showLogin', !on); say(''); if (on) $('email').focus(); };

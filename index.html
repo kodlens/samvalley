@@ -21,10 +21,11 @@
 <div id="banner" aria-live="polite"></div>
 <section id="stats" hidden>
   <button class="close" aria-label="Close Hero" title="Close (Esc)">✕</button>
-  <h2 id="heroName">Hero</h2>
+  <h2 id="heroName">Hero</h2><p id="heroKind"></p>
   <p id="points"></p>
   <div id="rows"></div>
   <p id="totals"></p>
+  <button id="openName">Name your hero</button>
   <button id="openHeroes">Characters</button>
   <button id="effects">Weapon effects: Full</button>
   <p id="cloud"></p>
@@ -47,6 +48,7 @@
 <section id="heroes" hidden>
   <button class="close" aria-label="Close Characters" title="Close (Esc)">✕</button>
   <h2>Characters</h2>
+  <form id="nameForm"><label for="nameText" id="nameLabel">Name</label><div><input id="nameText" type="text" maxlength="16" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Type a name"><button>Save</button></div><small id="nameNote" role="status"></small></form>
   <div id="fighters"></div>
   <p>Your characters share gold, gems, tools and tonics. Each has its own level, bag and gear.</p>
 </section>
@@ -74,7 +76,7 @@
   <button id="sound" title="Sound settings (M mutes)"><b>Sound</b><kbd>M</kbd></button>
 </nav>
 <div id="help"><h1>SamValley</h1><p>Legend of the Great Gem</p>
-<ul id="tips"><li><b>Click</b> the ground to walk, or hold to keep walking</li><li><b>Click a monster</b> to attack it</li><li><b>1 to 4</b> or the picture buttons to use your skills</li><li><b>Click an item</b> on the ground to pick it up, or press F</li><li>Return to <b>town</b> to heal and shop, or press Q to drink a tonic</li></ul>
+<ul id="tips"><li><b>Click</b> the ground to walk, or hold to keep walking</li><li><b>Click a monster</b> to attack it</li><li><b>1 to 4</b> or the picture buttons to use your skills</li><li><b>Space</b> to dash toward the mouse</li><li><b>Click an item</b> on the ground to pick it up, or press F</li><li>Return to <b>town</b> to heal and shop, or press Q to drink a tonic</li></ul>
 <div id="choice" hidden><p id="question"></p><div id="answers"></div></div>
 <form id="newPassword" hidden><label>New password<input id="password2" type="password" autocomplete="new-password" minlength="8" maxlength="72" required></label><button>Set new password</button></form>
 <button id="play" disabled>Loading...</button>

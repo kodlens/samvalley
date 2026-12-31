@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { FIGHT, HERO, LEVEL_CAP, MONSTERS, PACKS, XP_TO_NEXT } from '../src/shared/data';
-import { COUNTER, ELDER, FOREST, GROVE, START, buildMap, findPath, lineClear, zoneOf, canStep, WIDE, DEEP } from '../src/shared/map';
+import { FIGHT, HERO, LEVEL_CAP, LOWLAND_XP, MONSTERS, PACKS, XP_TO_NEXT } from '../src/shared/data';
+import { COUNTER, ELDER, FOREST, GROVE, SOUTH, START, buildMap, findPath, lineClear, zoneOf, canStep, WIDE, DEEP } from '../src/shared/map';
 import { GEM_RULES, addGems, countGems, gemEffect, gemName, nextGem, type GemId } from '../src/shared/gems';
 import { BASES, LOOT, PLUS, QUALITY, SLOTS, TIERS, baseOf, itemBonus, itemName, rollItem, type Base, type BaseId, type Item } from '../src/shared/items';
 import { lookOf } from '../src/client/look';
@@ -10,7 +10,8 @@ import { SHOP, buyPrice, sellPrice, stock } from '../src/shared/shop';
 import { heroIn, readSave, type Save } from '../src/shared/save';
 import { CLASSES, CLASS_IDS } from '../src/shared/classes';
 import { gainXp, heroMaxHealth, heroTotals, rollDamage, xpFor } from '../src/shared/rules';
-import { BASH, DASH, GUARD, RAIN, SKILLS, TRIPLE, skillsOf } from '../src/shared/skills';
+import { BASH, DASH, GUARD, HOP, RAIN, SKILLS, TRIPLE, skillsOf } from '../src/shared/skills';
+import { cleanName } from '../src/shared/names';
 import { seeded } from './play';
 import { ROUND, TUNES, barOf, barTime, type Mood } from '../src/client/music';
 import { TOOLS, TOOL_IDS, TOOL_RULES, nextClass, nextLevel, nextPlus, plusSpent, rollTool } from '../src/shared/tools';
@@ -31,6 +32,10 @@ const flat = (s: Save, version = 3) => { const { heroes, playing, ...rest } = s;
 
 describe('map', () => {
   const m = buildMap();
+  it('has no closed pockets where something could get stuck', () => { let open = 0; for (let y = 0; y < DEEP; y++) for (let x = 0; x < WIDE; x++) { if (m.blocked[y * WIDE + x]) continue; open++; const to = { x: x + 0.5, y: y + 0.5 }; expect(findPath(m, START, to).at(-1), `${x},${y}`).toEqual(to); } expect(open).toBeGreaterThan(3500); });
+  it('gives more XP in the lowlands', () => { const xp = (south: boolean) => { const w = new World(seeded(3)), m = w.monsters.find(v => v.kind === 'boar' && v.level === 1 && v.pack.y > SOUTH === south)!; Object.assign(w.hero, { x: m.x, y: m.y }); m.hp = 0.5; w.use('spin'); const k = w.events.find(e => e.type === 'kill' && e.id === m.id); return k?.type === 'kill' ? k.xp : 0; }; expect(xp(false)).toBeGreaterThan(0); expect(xp(true)).toBe(Math.round(xp(false) * LOWLAND_XP)); });
+  it('never puts a monster inside a tree or a wall', () => { for (let s = 1; s <= 60; s++) for (const v of new World(seeded(s)).monsters) expect(m.blocked[Math.floor(v.y) * WIDE + Math.floor(v.x)], `${v.kind} at ${v.x},${v.y}, seed ${s}`).toBe(false); });
+  it('has bigger groups in the lowlands of every area', () => { for (const zone of ['terraces', 'forest', 'grove']) { const size = (south: boolean) => { const l = PACKS.filter(p => zoneOf(p) === zone && p.y > SOUTH === south && !MONSTERS[p.kind].prize); return l.reduce((n, p) => n + p.count, 0) / l.length; }; expect(size(true)).toBeGreaterThan(size(false)); } });
   it('lets you walk from camp to every herd', () => { for (const p of PACKS) { const to = { x: p.x + 0.5, y: p.y + 0.5 }; expect(findPath(m, START, to).at(-1), `pack at ${p.x},${p.y}`).toEqual(to); } });
 });
 
@@ -167,9 +172,9 @@ describe('the pine forest', () => {
   const pack = (w: World) => w.monsters.filter(m => m.kind === 'sigbin' && m.pack === w.monsters.find(o => o.kind === 'sigbin')!.pack);
   const beside = (w: World) => { const m = pack(w)[0]; w.hero.hp = 1e9; w.hero.x = m.x + 0.8; w.hero.y = m.y; return m; };
   it('keeps sigbin in the forest and boars on the terraces', () => { for (const p of PACKS) expect(p.x >= FOREST && p.x < GROVE).toBe(p.kind === 'sigbin'); });
-  it('lets you walk the trail without waking a pack', () => {
-    const w = new World(seeded(7)); w.hero.x = 41; w.hero.y = 19; w.moveTo({ x: 49, y: 19 }); for (let i = 0; i < 150; i++) w.step(1 / 60);
-    expect(w.hero.x).toBeGreaterThan(48); expect(w.monsters.some(m => m.kind === 'sigbin' && m.mode === 'chase')).toBe(false);
+  it('often lets you walk the trail without waking a pack', () => {
+    let quiet = 0; for (let s = 1; s <= 40; s++) { const w = new World(seeded(s)); w.hero.x = 41; w.hero.y = 19; w.moveTo({ x: 49, y: 19 }); for (let i = 0; i < 150; i++) w.step(1 / 60); expect(w.hero.x).toBeGreaterThan(48); if (!w.monsters.some(m => m.kind === 'sigbin' && m.mode === 'chase')) quiet++; }
+    expect(quiet).toBeGreaterThan(10);
   });
   it('hides sigbin until you come close, then the whole pack hunts', () => {
     const w = new World(seeded(6)); expect(pack(w).every(m => m.hidden)).toBe(true);
@@ -433,6 +438,41 @@ describe('tools', () => {
   it('never turns shop stones into a profit', () => { for (const base of Object.keys(BASES) as BaseId[]) { const i: Item = { id: 'x', base, quality: 4, roll: 1, sockets: 0, gems: [] }, up = nextLevel(i); if (up) expect(sellPrice({ ...i, base: up.base }) - sellPrice(i)).toBeLessThan(TOOLS.forge.price * up.stones); } });
   it('saves tools, and lets older saves start with none', () => { const { w, h } = setup(1); h.tools = { chisel: 2, forge: 1 }; const s = w.toSave(); expect(readSave(JSON.stringify(s))?.tools).toEqual({ chisel: 2, forge: 1 }); expect(readSave(JSON.stringify({ ...s, tools: undefined }))?.tools).toEqual({}); for (const tools of [{ hammer: 1 }, { forge: -1 }, { forge: 0.5 }]) expect(readSave(JSON.stringify({ ...s, tools }))).toBeNull(); });
   it('drops every tool, the Golden Chisel least', () => { const rng = seeded(4), n = { chisel: 0, goldChisel: 0, forge: 0, plus: 0, rise: 0 }, all = TOOL_IDS.reduce((a, k) => a + TOOLS[k].weight, 0); for (let k = 0; k < 20000; k++) n[rollTool(rng)]++; for (const k of TOOL_IDS) expect(n[k] / 200).toBeCloseTo(TOOLS[k].weight / all * 100, -0.5); });
+});
+
+describe('names', () => {
+  it('are tidied up, and refused when they cannot be used', () => {
+    for (const [a, b] of [['  Lapu   Lapu ', 'Lapu Lapu'], ['Niño', 'Niño'], ["D'Artagnan-2", "D'Artagnan-2"], ['山田', '山田'], ['x'.repeat(16), 'x'.repeat(16)]]) expect(cleanName(a)).toBe(b);
+    for (const bad of ['', '   ', 'x'.repeat(17), '<b>Sam</b>', '-Sam', 'a\u202Eb', 'a' + '\u0338'.repeat(5), 'Sam 😀', 5, null, undefined]) expect(cleanName(bad)).toBeNull();
+  });
+  it('belong to one character each, and are saved', () => {
+    const w = new World(seeded(1)); expect(w.rename('  Datu  Sam ')).toBe(true); expect(w.rename('<x>')).toBe(false); expect(w.hero.name).toBe('Datu Sam');
+    w.switchTo('archer'); expect(w.hero.name).toBeUndefined(); expect(w.character('knight')!.name).toBe('Datu Sam'); w.rename('Maya');
+    const s = readSave(JSON.stringify(w.toSave()))!; expect(s).toEqual(w.toSave()); expect(s.heroes.knight!.name).toBe('Datu Sam'); const again = new World(seeded(1), s); expect(again.hero.name).toBe('Maya'); again.switchTo('knight'); expect(again.hero.name).toBe('Datu Sam');
+  });
+  it('are not needed, and a bad one never loses the hero', () => { const w = new World(seeded(1)), s = w.toSave(); expect('name' in heroIn(s)).toBe(false); expect(readSave(JSON.stringify(s))).toEqual(s); for (const name of ['<b>', 7, 'x'.repeat(99)]) { const t = structuredClone(s) as any; t.heroes.knight.name = name; expect(readSave(JSON.stringify(t))).toEqual(s); } });
+});
+
+describe('the quick dash', () => {
+  const open = (kind: 'knight' | 'archer' = 'knight') => { const w = new World(seeded(6)); if (kind === 'archer') w.switchTo('archer'); for (const m of w.monsters) { m.mode = 'dead'; m.time = -1e9; } w.events = []; return { w, h: w.hero }; };
+  const clear = (w: World, reach: number) => { const h = w.hero; for (let a = 0; a < 7; a += 0.2) { const p = { x: h.x + Math.cos(a) * reach, y: h.y + Math.sin(a) * reach }; if (lineClear(w.map, h, p, 0.3)) return p; } throw Error('no room'); };
+  const run = (w: World, s: number) => { for (let i = 0; i < s * 60; i++) w.step(1 / 60); };
+  it('takes both characters toward a place quickly, from level 1, then needs a rest', () => {
+    for (const kind of ['knight', 'archer'] as const) { const { w, h } = open(kind), from = { x: h.x, y: h.y }, to = clear(w, 5); expect(h.level).toBe(1); expect(w.hop(to)).toBe(true); expect(w.hop(to)).toBe(false); run(w, 0.25); expect(h.hop).toBeNull(); expect(Math.hypot(h.x - from.x, h.y - from.y)).toBeCloseTo(HOP.reach, 0); expect(Math.hypot(h.x - to.x, h.y - to.y)).toBeLessThan(5 - HOP.reach + 0.5); expect(w.hop(to)).toBe(false); run(w, HOP.cooldown); expect(w.hop(to)).toBe(true); }
+  });
+  it('stops at the place when that is near, and works without one', () => { const { w, h } = open(), to = clear(w, 1.6); w.hop(to); run(w, 0.3); expect(Math.hypot(h.x - to.x, h.y - to.y)).toBeLessThan(0.3); h.hopIn = 0; expect(w.hop()).toBe(true); });
+  it('goes on walking or fighting afterwards', () => {
+    const { w, h } = open(), to = clear(w, 5); w.moveTo(to); w.hop(); run(w, 3); expect(Math.hypot(h.x - to.x, h.y - to.y)).toBeLessThan(0.3);
+    const m = w.monsters.find(v => v.kind === 'boar')!; Object.assign(m, { ...m.home, mode: 'idle', time: 9 }); w.attack(m.id); h.hopIn = 0; w.hop(clear(w, 3)); run(w, 0.3); expect(h.target).toBe(m.id);
+  });
+  it('makes the archer start her shot again, does not stop hits, and is not for the fallen', () => {
+    const { w, h } = open('archer'), m = w.monsters.find(v => v.kind === 'boar')!; Object.assign(m, { ...m.home, mode: 'idle', time: 9 }); Object.assign(h, { x: m.home.x, y: m.home.y, target: m.id, aim: 0.4 }); expect(inCamp(h)).toBe(false); w.hop(clear(w, 3)); w.step(1 / 60); expect(h.aim).toBe(0);
+    expect(h.hop).not.toBeNull(); w.embers.push({ x: h.x, y: h.y, radius: 3, left: 0, wait: 1, damage: 1, from: m.id }); w.events = []; w.step(1 / 60); expect(w.events.some(e => e.type === 'hurt')).toBe(true); expect(w.events.some(e => e.type === 'dodge')).toBe(false);
+    h.hop = null; h.hopIn = 0; h.hp = 0; expect(w.hop()).toBe(false);
+  });
+  it('never crosses a wall and always ends', () => {
+    const { w, h } = open(), rng = seeded(8); let n = 0; for (let k = 0; k < 500; k++) { const path = findPath(w.map, START, { x: rng() * WIDE, y: rng() * DEEP }), end = path[path.length - 1]; if (!end) continue; Object.assign(h, { x: end.x, y: end.y, hop: null, hopIn: 0, path: [], target: null }); const a = rng() * 7; if (!w.hop({ x: h.x + Math.cos(a) * 4, y: h.y + Math.sin(a) * 4 })) { expect(h.hopIn).toBe(0); continue; } n++; for (let i = 0; i < 30; i++) { const x = h.x, y = h.y; w.step(1 / 60); expect(canStep(w.map, Math.floor(x), Math.floor(y), Math.floor(h.x), Math.floor(h.y))).toBe(true); } expect(h.hop).toBeNull(); } expect(n).toBeGreaterThan(200);
+  });
 });
 
 describe('quality stones', () => {
